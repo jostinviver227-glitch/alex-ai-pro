@@ -9,31 +9,28 @@
 select,button{width:100%;padding:14px;margin:6px 0;border-radius:14px;border:1px solid #8a6d1f;background:#171410;color:#fff;font-size:16px}
 button{background:linear-gradient(90deg,#f5c542,#ff9800);color:#000;font-weight:bold;border:0}
 .live{text-align:center;color:#00e676;font-size:14px}
-.radar{width:140px;height:140px;margin:14px auto;border-radius:50%;border:2px solid #f5c542;display:flex;align-items:center;justify-content:center;font-size:50px;position:relative;box-shadow:0 0 35px #f5c54288,inset 0 0 35px #f5c54255}
-.radar:before,.radar:after{content:"";position:absolute;border-radius:50%;border:1px solid #f5c54266;animation:pulse 1.6s infinite}
-.radar:before{inset:16px}.radar:after{inset:34px;animation-delay:.5s}
-@keyframes pulse{0%{transform:scale(.85);opacity:1}100%{transform:scale(1.15);opacity:.15}}
+#chart{width:100%;height:190px;background:#0d0b07;border-radius:14px}
+.radar{width:110px;height:110px;margin:10px auto;border-radius:50%;border:2px solid #f5c542;display:flex;align-items:center;justify-content:center;font-size:42px;position:relative;box-shadow:0 0 35px #f5c54288,inset 0 0 35px #f5c54255}
 .spin{animation:spin 1s linear infinite;display:inline-block}@keyframes spin{to{transform:rotate(360deg)}}
 #sig{font-size:44px;font-weight:900;text-align:center}.center{text-align:center;color:#d8c690}
 .bar{height:10px;background:#2a2415;border-radius:99px;overflow:hidden}
 .bar div{height:100%;background:linear-gradient(90deg,#f5c542,#00e676);width:0;transition:width 1s}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.ind{background:#14110a;border:1px solid #4a3a12;border-radius:16px;padding:12px;opacity:0;transform:translateY(14px) scale(.96)}
+.ind{background:#14110a;border:1px solid #4a3a12;border-radius:16px;padding:12px;opacity:0;transform:translateY(14px)}
 .ind.show{animation:card .55s both}@keyframes card{to{opacity:1;transform:none}}
 .ind small{color:#d8c690}.ind b{display:block;margin-top:6px}
-.ind svg{width:100%;height:42px;margin-top:6px}
-.ind polyline{fill:none;stroke:#f5c542;stroke-width:2.5;stroke-dasharray:220;stroke-dashoffset:220}
-.ind.show polyline{animation:draw 1s .15s forwards}@keyframes draw{to{stroke-dashoffset:0}}
 .scan{color:#f5c542}.pop{animation:pop .6s both}
 @keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
 </style></head><body><div class="wrap">
 <h1>ALEX AI PRO</h1>
 <div class="card">
-<div class="live" id="live">● Revisando pares en vivo...</div>
-<select id="pair"><option>Cargando...</option></select>
+<div class="live" id="live">● Conectando a Deriv...</div>
+<select id="pair"><option>Cargando mercados abiertos...</option></select>
 <select id="tf"><option>S5</option><option>S15</option><option>S30</option>
 <option selected>M1</option><option>M5</option><option>M15</option></select>
 <button onclick="go()">GET SIGNAL</button></div>
+<div class="card"><canvas id="chart" width="760" height="380"></canvas>
+<div class="center" id="chartinfo">Gráfico en vivo según tu temporalidad</div></div>
 <div class="card">
 <div class="radar"><span id="icon">◈</span></div>
 <div id="sig">READY</div>
@@ -41,77 +38,123 @@ button{background:linear-gradient(90deg,#f5c542,#ff9800);color:#000;font-weight:
 <p class="center" id="conf"></p>
 <div class="bar"><div id="bar"></div></div></div>
 <div class="card"><b>Readings · live market</b>
-<span class="center" id="count"></span>
 <div class="grid" id="rows" style="margin-top:12px"></div></div>
 </div>
 <script>
 const sel=document.getElementById("pair");
-async function loadPairs(){
-  try{
-    const d=await fetch("/pairs").then(r=>r.json());
-    sel.innerHTML="";
-    d.pairs.forEach(p=>{
-      const o=document.createElement("option");
-      o.value=p.pair;
-      const pr=p.precio>100?p.precio.toFixed(2):p.precio.toFixed(5);
-      o.textContent=`● ${p.nombre} · ${pr} · ${p.cambio>0?"+":""}${p.cambio.toFixed(2)}%`;
-      sel.appendChild(o);
-    });
-    document.getElementById("live").textContent=
-      `● ${d.total} PARES EN VIVO · PRECIO REAL BINANCE`;
-  }catch(e){
-    document.getElementById("live").textContent="● Sin conexión, reabre la app";
-  }
+let ws,reqId=0;const pending={};
+function connect(){
+  ws=new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=1089");
+  ws.onopen=()=>loadPairs();
+  ws.onmessage=e=>{
+    const d=JSON.parse(e.data);
+    if(d.req_id&&pending[d.req_id]){pending[d.req_id](d);delete pending[d.req_id];}
+  };
+  ws.onclose=()=>{document.getElementById("live").textContent="● Reconectando...";
+    setTimeout(connect,3000);};
 }
-loadPairs();
-setInterval(loadPairs,60000);
-const names=["Trend · 15 min","EMA 50/200","Momentum","RSI","MACD","Price / EMA 20"];
+function send(obj){return new Promise(res=>{
+  obj.req_id=++reqId;pending[obj.req_id]=res;ws.send(JSON.stringify(obj));});}
+async function loadPairs(){
+  const d=await send({active_symbols:"brief",product_type:"basic"});
+  const open=(d.active_symbols||[]).filter(s=>s.exchange_is_open==1&&
+    ["forex","cryptocurrency","commodities","indices"].includes(s.market));
+  sel.innerHTML="";
+  open.forEach(s=>{const o=document.createElement("option");
+    o.value=s.symbol;o.textContent="● "+s.display_name+" · ABIERTO";
+    sel.appendChild(o);});
+  document.getElementById("live").textContent=
+    `● ${open.length} MERCADOS ABIERTOS · DERIV EN VIVO`;
+}
+connect();
+const TF={S5:5,S15:15,S30:30,M1:60,M5:300,M15:900};
+async function getCandles(symbol,tf){
+  const sec=TF[tf];
+  if(sec>=60){
+    const d=await send({ticks_history:symbol,style:"candles",
+      granularity:sec,count:300,end:"latest"});
+    return d.candles.map(c=>({o:+c.open,h:+c.high,l:+c.low,c:+c.close}));
+  }
+  const d=await send({ticks_history:symbol,style:"ticks",
+    count:Math.min(sec*300,5000),end:"latest"});
+  const buckets={};
+  d.history.times.forEach((t,i)=>{
+    const k=Math.floor(t/sec)*sec,p=d.history.prices[i];
+    if(!buckets[k])buckets[k]={o:p,h:p,l:p,c:p};
+    const b=buckets[k];b.h=Math.max(b.h,p);b.l=Math.min(b.l,p);b.c=p;});
+  return Object.keys(buckets).sort().map(k=>buckets[k]);
+}
+function draw(candles,scanX){
+  const cv=document.getElementById("chart"),x=cv.getContext("2d");
+  x.clearRect(0,0,760,380);
+  const data=candles.slice(-40);
+  let hi=Math.max(...data.map(c=>c.h)),lo=Math.min(...data.map(c=>c.l));
+  const pad=(hi-lo)*0.1||1;hi+=pad;lo-=pad;
+  const Y=v=>380-(v-lo)/(hi-lo)*380,w=760/data.length;
+  x.strokeStyle="#332a12";
+  for(let i=1;i<4;i++){x.beginPath();x.moveTo(0,i*95);x.lineTo(760,i*95);x.stroke();}
+  data.forEach((c,i)=>{
+    const up=c.c>=c.o,col=up?"#00e676":"#ff5252",cx=i*w+w/2;
+    x.strokeStyle=col;x.fillStyle=col;x.lineWidth=3;
+    x.beginPath();x.moveTo(cx,Y(c.h));x.lineTo(cx,Y(c.l));x.stroke();
+    const y1=Y(Math.max(c.o,c.c)),y2=Y(Math.min(c.o,c.c));
+    x.fillRect(cx-w*0.32,y1,w*0.64,Math.max(y2-y1,4));});
+  if(scanX!==undefined){
+    x.strokeStyle="#f5c542";x.lineWidth=4;
+    x.shadowColor="#f5c542";x.shadowBlur=18;
+    x.beginPath();x.moveTo(scanX,0);x.lineTo(scanX,380);x.stroke();
+    x.shadowBlur=0;}
+}
+const ema=(v,n)=>{const k=2/(n+1);let e=v[0];
+  v.forEach(x=>e=x*k+e*(1-k));return e;};
+function rsi(v,n=14){let g=0,l=0;
+  for(let i=v.length-n;i<v.length;i++){const d=v[i]-v[i-1];
+    g+=Math.max(d,0);l+=Math.max(-d,0);}
+  return l==0?100:100-100/(1+g/l);}
+const names=["Trend","EMA 50/200","Momentum","RSI","MACD","Price / EMA 20"];
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let timer;
 async function go(){
- clearInterval(timer);
- const sig=document.getElementById("sig"),info=document.getElementById("info"),
- icon=document.getElementById("icon"),rows=document.getElementById("rows");
- rows.innerHTML="";document.getElementById("bar").style.width="0";
- document.getElementById("conf").textContent="";
- sig.textContent="Analyzing...";sig.style.color="#f5c542";
- icon.innerHTML='<span class="spin">◌</span>';
- const p=sel.value,t=document.getElementById("tf").value;
- const req=fetch(`/signal?pair=${p}&tf=${t}`).then(r=>r.json());
- const cards=names.map(n=>{
-   const d=document.createElement("div");d.className="ind";
-   d.innerHTML=`<small>${n}</small>
-   <svg viewBox="0 0 100 42"><polyline points="0,34 25,28 50,30 75,18 100,10"/></svg>
-   <b class="scan">Scanning...</b>`;
-   rows.appendChild(d);return d;});
- for(let i=0;i<cards.length;i++){
-   info.textContent="Checking "+names[i]+"...";
-   document.getElementById("count").textContent=` ${i+1} / 6`;
-   cards[i].classList.add("show");await wait(750);
- }
- const d=await req;
- cards.forEach((c,i)=>{
-   const up=d.votos[i]>0,b=c.querySelector("b"),line=c.querySelector("polyline");
-   b.textContent=up?"HIGHER ↗":"LOWER ↘";
-   b.style.color=up?"#00e676":"#ff5252";
-   line.style.stroke=up?"#00e676":"#ff5252";
-   if(!up)line.setAttribute("points","0,10 25,16 50,14 75,26 100,34");
-   c.style.borderColor=up?"#00e67666":"#ff525266";
- });
- await wait(450);
- const up=d.senal==="COMPRA";
- icon.textContent=up?"↗":"↘";icon.style.color=up?"#00e676":"#ff5252";
- sig.textContent=up?"HIGHER":"LOWER";
- sig.style.color=up?"#00e676":"#ff5252";
- sig.classList.remove("pop");void sig.offsetWidth;sig.classList.add("pop");
- const price=Number(d.precio).toFixed(d.precio>100?2:5);
- let sec=5;
- info.innerHTML=`Open <b>${up?"Higher":"Lower"}</b> for ${t} · ${p.replace("_otc","")}<br>
- Price ${price} · RSI ${d.rsi}<br><small>${d.fuente||""}</small><br>
- ⏱ Enter within <b id="cd">0:05</b>`;
- timer=setInterval(()=>{sec--;const e=document.getElementById("cd");
-  if(e)e.textContent="0:0"+Math.max(sec,0);if(sec<=0)clearInterval(timer);},1000);
- document.getElementById("conf").textContent="Confidence "+d.confianza+"%";
- document.getElementById("bar").style.width=d.confianza+"%";
+  clearInterval(timer);
+  const sig=document.getElementById("sig"),info=document.getElementById("info"),
+  icon=document.getElementById("icon"),rows=document.getElementById("rows");
+  rows.innerHTML="";sig.textContent="Analyzing...";sig.style.color="#f5c542";
+  icon.innerHTML='<span class="spin">◌</span>';
+  const symbol=sel.value,tf=document.getElementById("tf").value;
+  const name=sel.options[sel.selectedIndex].textContent;
+  const candles=await getCandles(symbol,tf);
+  document.getElementById("chartinfo").textContent=
+    `${name} · velas ${tf} reales · ${candles.length} velas`;
+  for(let x=0;x<=760;x+=38){draw(candles,x);await wait(45);}
+  draw(candles);
+  const c=candles.map(k=>k.c),precio=c[c.length-1];
+  const e20=ema(c,20),e50=ema(c,50),e200=ema(c,200),r=rsi(c);
+  const macd=ema(c,12)-ema(c,26),macdP=ema(c.slice(0,-1),12)-ema(c.slice(0,-1),26);
+  const votos=[e20>e50?1:-1,e50>e200?1:-1,precio>c[c.length-11]?1:-1,
+    r>55?1:r<45?-1:(precio>e20?1:-1),macd>macdP?1:-1,precio>e20?1:-1];
+  const cards=names.map(n=>{const d=document.createElement("div");
+    d.className="ind";d.innerHTML=`<small>${n}</small><b class="scan">Scanning...</b>`;
+    rows.appendChild(d);return d;});
+  for(let i=0;i<6;i++){cards[i].classList.add("show");
+    info.textContent="Checking "+names[i]+"...";await wait(500);
+    const up=votos[i]>0,b=cards[i].querySelector("b");
+    b.textContent=up?"HIGHER ↗":"LOWER ↘";
+    b.style.color=up?"#00e676":"#ff5252";
+    cards[i].style.borderColor=up?"#00e67666":"#ff525266";}
+  const sum=votos.reduce((a,b)=>a+b,0),up=sum>=0;
+  const conf=Math.round(55+Math.abs(sum)/6*40);
+  icon.textContent=up?"↗":"↘";icon.style.color=up?"#00e676":"#ff5252";
+  sig.textContent=up?"HIGHER":"LOWER";
+  sig.style.color=up?"#00e676":"#ff5252";
+  sig.classList.remove("pop");void sig.offsetWidth;sig.classList.add("pop");
+  let sec=5;
+  info.innerHTML=`Open <b>${up?"Higher":"Lower"}</b> for ${tf}<br>
+  Price ${precio} · RSI ${r.toFixed(1)}<br>
+  <small>velas ${tf} exactas · Deriv en vivo</small><br>
+  ⏱ Enter within <b id="cd">0:05</b>`;
+  timer=setInterval(()=>{sec--;const e=document.getElementById("cd");
+    if(e)e.textContent="0:0"+Math.max(sec,0);if(sec<=0)clearInterval(timer);},1000);
+  document.getElementById("conf").textContent="Confidence "+conf+"%";
+  document.getElementById("bar").style.width=conf+"%";
 }
 </script></body></html>
