@@ -29,7 +29,6 @@ BINANCE = {"BTCUSD_otc":"BTCUSDT","ETHUSD_otc":"ETHUSDT","LTCUSD_otc":"LTCUSDT",
 "XRPUSD_otc":"XRPUSDT","SOLUSD_otc":"SOLUSDT","DOGEUSD_otc":"DOGEUSDT",
 "ADAUSD_otc":"ADAUSDT","DOTUSD_otc":"DOTUSDT","LINKUSD_otc":"LINKUSDT",
 "BCHUSD_otc":"BCHUSDT"}
-
 TF_SEC = {"S5":5,"S15":15,"S30":30,"M1":60,"M5":300,"M15":900}
 TICKS = defaultdict(lambda: deque(maxlen=6000))
 ACTIVE = {"EURUSD_otc","GBPUSD_otc","USDJPY_otc","AUDUSD_otc",
@@ -39,32 +38,49 @@ def get_json(u):
     req = urllib.request.Request(u, headers={"User-Agent":"Mozilla/5.0"})
     return json.load(urllib.request.urlopen(req, timeout=10))
 
-def fetch(pair):
+def price_now(pair):
+    if pair in BINANCE:
+        t = get_json(f"https://api.binance.com/api/v3/ticker/price?symbol={BINANCE[pair]}")
+        return float(t["price"])
+    sym = SYMBOLS.get(pair, "EURUSD=X")
+    d = get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1m&range=1d")
+    r = d["chart"]["result"][0]
+    c = [x for x in r["indicators"]["quote"][0]["close"] if x]
+    return r["meta"].get("regularMarketPrice") or c[-1]
+
+def history(pair, tf):
+    sec = TF_SEC[tf]
     if pair in BINANCE:
         s = BINANCE[pair]
-        kl = get_json(f"https://api.binance.com/api/v3/klines?symbol={s}&interval=1m&limit=300")
-        c = [float(k[4]) for k in kl]
-        t = get_json(f"https://api.binance.com/api/v3/ticker/price?symbol={s}")
-        return c, float(t["price"])
+        if sec < 60:
+            kl = get_json(f"https://api.binance.com/api/v3/klines?symbol={s}&interval=1s&limit=1000")
+            buckets = {}
+            for k in kl:
+                buckets[int(k[0]/1000)//sec*sec] = float(k[4])
+            return [buckets[k] for k in sorted(buckets)]
+        iv = {60:"1m",300:"5m",900:"15m"}[sec]
+        kl = get_json(f"https://api.binance.com/api/v3/klines?symbol={s}&interval={iv}&limit=300")
+        return [float(k[4]) for k in kl]
     sym = SYMBOLS.get(pair, "EURUSD=X")
-    data = get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1m&range=1d")
-    r = data["chart"]["result"][0]
-    c = [x for x in r["indicators"]["quote"][0]["close"] if x]
-    return c, r["meta"].get("regularMarketPrice") or c[-1]
+    iv = {60:"1m",300:"5m",900:"15m"}.get(sec, "1m")
+    d = get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval={iv}&range=5d")
+    r = d["chart"]["result"][0]
+    return [x for x in r["indicators"]["quote"][0]["close"] if x]
 
 def collector():
     while True:
         for pair in list(ACTIVE):
+            if pair in BINANCE:
+                continue
             try:
-                _, price = fetch(pair)
-                TICKS[pair].append((time.time(), price))
+                TICKS[pair].append((time.time(), price_now(pair)))
             except Exception:
                 pass
         time.sleep(3)
 
 threading.Thread(target=collector, daemon=True).start()
 
-def candles(pair, sec):
+def own_candles(pair, sec):
     buckets = {}
     for ts, price in TICKS[pair]:
         buckets[int(ts // sec) * sec] = price
@@ -89,17 +105,18 @@ def home():
 def signal(pair: str = "EURUSD_otc", tf: str = "M1"):
     ACTIVE.add(pair)
     sec = TF_SEC.get(tf, 60)
-    c = candles(pair, sec)
-    fuente = f"velas {tf} propias"
-    if pair in BINANCE:
-        fuente += " · Binance en vivo"
-    if len(c) < 30:
-        try:
-            hist, _ = fetch(pair)
-            fuente = f"calentando {tf}: {len(c)}/30 velas, usando 1m"
-            c = hist
-        except Exception as e:
-            return {"senal":"COMPRA","votos":[1]*6,"confianza":50,"error":str(e)}
+    try:
+        if pair in BINANCE or sec >= 60:
+            c = history(pair, tf)
+            fuente = f"velas {tf} exactas" + (" · Binance en vivo" if pair in BINANCE else "")
+        else:
+            c = own_candles(pair, sec)
+            fuente = f"velas {tf} propias"
+            if len(c) < 30:
+                fuente = f"calentando {tf}: {len(c)}/30 velas, usando 1m"
+                c = history(pair, "M1")
+    except Exception as e:
+        return {"senal":"COMPRA","votos":[1]*6,"confianza":50,"error":str(e)}
     precio = c[-1]
     e20, e50, e200 = ema(c,20), ema(c,50), ema(c,200)
     r = rsi(c)
