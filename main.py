@@ -8,6 +8,7 @@ app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 TOKEN = os.getenv("BOT_TOKEN", "")
 URL = "https://alex-ai-pro.onrender.com"
+BIN = "https://data-api.binance.vision/api/v3"
 
 FOREX = ["EURUSD","GBPUSD","USDJPY","AUDUSD","USDCAD","USDCHF","NZDUSD",
 "EURGBP","EURJPY","GBPJPY","EURAUD","GBPAUD","AUDJPY","CADJPY","CHFJPY",
@@ -40,7 +41,7 @@ def get_json(u):
 
 def price_now(pair):
     if pair in BINANCE:
-        t = get_json(f"https://api.binance.com/api/v3/ticker/price?symbol={BINANCE[pair]}")
+        t = get_json(f"{BIN}/ticker/price?symbol={BINANCE[pair]}")
         return float(t["price"])
     sym = SYMBOLS.get(pair, "EURUSD=X")
     d = get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1m&range=1d")
@@ -53,13 +54,13 @@ def history(pair, tf):
     if pair in BINANCE:
         s = BINANCE[pair]
         if sec < 60:
-            kl = get_json(f"https://api.binance.com/api/v3/klines?symbol={s}&interval=1s&limit=1000")
+            kl = get_json(f"{BIN}/klines?symbol={s}&interval=1s&limit=1000")
             buckets = {}
             for k in kl:
                 buckets[int(k[0]/1000)//sec*sec] = float(k[4])
             return [buckets[k] for k in sorted(buckets)]
         iv = {60:"1m",300:"5m",900:"15m"}[sec]
-        kl = get_json(f"https://api.binance.com/api/v3/klines?symbol={s}&interval={iv}&limit=300")
+        kl = get_json(f"{BIN}/klines?symbol={s}&interval={iv}&limit=300")
         return [float(k[4]) for k in kl]
     sym = SYMBOLS.get(pair, "EURUSD=X")
     iv = {60:"1m",300:"5m",900:"15m"}.get(sec, "1m")
