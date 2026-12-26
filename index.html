@@ -18,41 +18,49 @@ button{background:linear-gradient(90deg,#f5c542,#ff9800);color:#000;font-weight:
 .bar div{height:100%;background:linear-gradient(90deg,#f5c542,#00e676);width:0;transition:width 1s}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ind{background:#14110a;border:1px solid #4a3a12;border-radius:16px;padding:12px;opacity:0;transform:translateY(14px) scale(.96)}
-.ind.show{animation:card .55s both}
-@keyframes card{to{opacity:1;transform:none}}
+.ind.show{animation:card .55s both}@keyframes card{to{opacity:1;transform:none}}
 .ind small{color:#d8c690}.ind b{display:block;margin-top:6px}
 .ind svg{width:100%;height:42px;margin-top:6px}
 .ind polyline{fill:none;stroke:#f5c542;stroke-width:2.5;stroke-dasharray:220;stroke-dashoffset:220}
-.ind.show polyline{animation:draw 1s .15s forwards}
-@keyframes draw{to{stroke-dashoffset:0}}
+.ind.show polyline{animation:draw 1s .15s forwards}@keyframes draw{to{stroke-dashoffset:0}}
 .scan{color:#f5c542}.pop{animation:pop .6s both}
 @keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
 </style></head><body><div class="wrap">
 <h1>ALEX AI PRO</h1>
 <div class="card">
-<select id="pair"><option>EURUSD_otc</option><option>GBPUSD_otc</option><option>USDJPY_otc</option>
-<option>AUDUSD_otc</option><option>EURGBP_otc</option><option>BTCUSD_otc</option>
-<option>ETHUSD_otc</option><option>XAUUSD_otc</option></select>
+<select id="pair"></select>
 <select id="tf"><option>S5</option><option>S15</option><option>S30</option>
 <option selected>M1</option><option>M5</option><option>M15</option></select>
 <button onclick="go()">GET SIGNAL</button></div>
-
 <div class="card">
 <div class="radar"><span id="icon">◈</span></div>
 <div id="sig">READY</div>
 <div class="center" id="info">Elige par y temporalidad</div>
 <p class="center" id="conf"></p>
 <div class="bar"><div id="bar"></div></div></div>
-
 <div class="card"><b>Readings · live market</b>
 <span class="center" id="count"></span>
 <div class="grid" id="rows" style="margin-top:12px"></div></div>
 </div>
 <script>
+const GROUPS={
+"FOREX OTC":["EURUSD","GBPUSD","USDJPY","AUDUSD","USDCAD","USDCHF","NZDUSD",
+"EURGBP","EURJPY","GBPJPY","EURAUD","GBPAUD","AUDJPY","CADJPY","CHFJPY",
+"EURCAD","GBPCAD","AUDCAD","NZDJPY","EURNZD","GBPNZD","AUDNZD","EURCHF",
+"GBPCHF","AUDCHF","USDZAR","USDMXN","USDTRY","USDSGD","USDHKD"],
+"CRYPTO OTC":["BTCUSD","ETHUSD","LTCUSD","XRPUSD","SOLUSD","DOGEUSD",
+"ADAUSD","DOTUSD","LINKUSD","BCHUSD"],
+"COMMODITIES OTC":["XAUUSD","XAGUSD","WTI","BRENT"],
+"INDICES OTC":["US100","US500","US30","DE40"],
+"STOCKS OTC":["AAPL","MSFT","AMZN","TSLA","NVDA","META","GOOGL","NFLX"]};
+const sel=document.getElementById("pair");
+for(const g in GROUPS){
+  const og=document.createElement("optgroup");og.label=g;
+  GROUPS[g].forEach(p=>{const o=document.createElement("option");
+    o.value=p+"_otc";o.textContent=p+" OTC";og.appendChild(o);});
+  sel.appendChild(og);
+}
 const names=["Trend · 15 min","EMA 50/200","Momentum","RSI","MACD","Price / EMA 20"];
-const lines=["0,34 25,28 50,30 75,18 100,10","0,12 25,18 50,16 75,26 100,32",
-"0,30 25,32 50,20 75,22 100,8","0,20 25,10 50,26 75,14 100,22",
-"0,32 25,24 50,28 75,14 100,18","0,26 25,20 50,24 75,12 100,16"];
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let timer;
 async function go(){
@@ -63,26 +71,26 @@ async function go(){
  document.getElementById("conf").textContent="";
  sig.textContent="Analyzing...";sig.style.color="#f5c542";
  icon.innerHTML='<span class="spin">◌</span>';
- const p=document.getElementById("pair").value,t=document.getElementById("tf").value;
+ const p=sel.value,t=document.getElementById("tf").value;
  const req=fetch(`/signal?pair=${p}&tf=${t}`).then(r=>r.json());
- const cards=names.map((n,i)=>{
+ const cards=names.map(n=>{
    const d=document.createElement("div");d.className="ind";
    d.innerHTML=`<small>${n}</small>
-   <svg viewBox="0 0 100 42"><polyline points="${lines[i]}"/></svg>
+   <svg viewBox="0 0 100 42"><polyline points="0,34 25,28 50,30 75,18 100,10"/></svg>
    <b class="scan">Scanning...</b>`;
    rows.appendChild(d);return d;});
  for(let i=0;i<cards.length;i++){
    info.textContent="Checking "+names[i]+"...";
    document.getElementById("count").textContent=` ${i+1} / 6`;
-   cards[i].classList.add("show");
-   await wait(750);
+   cards[i].classList.add("show");await wait(750);
  }
  const d=await req;
  cards.forEach((c,i)=>{
-   const up=d.votos[i]>0,b=c.querySelector("b");
+   const up=d.votos[i]>0,b=c.querySelector("b"),line=c.querySelector("polyline");
    b.textContent=up?"HIGHER ↗":"LOWER ↘";
    b.style.color=up?"#00e676":"#ff5252";
-   c.querySelector("polyline").style.stroke=up?"#00e676":"#ff5252";
+   line.style.stroke=up?"#00e676":"#ff5252";
+   if(!up)line.setAttribute("points","0,10 25,16 50,14 75,26 100,34");
    c.style.borderColor=up?"#00e67666":"#ff525266";
  });
  await wait(450);
@@ -94,7 +102,8 @@ async function go(){
  const price=Number(d.precio).toFixed(d.precio>100?2:5);
  let sec=5;
  info.innerHTML=`Open <b>${up?"Higher":"Lower"}</b> for ${t} · ${p}<br>
- Price ${price} · RSI ${d.rsi}<br>⏱ Enter within <b id="cd">0:05</b>`;
+ Price ${price} · RSI ${d.rsi}<br><small>${d.fuente||""}</small><br>
+ ⏱ Enter within <b id="cd">0:05</b>`;
  timer=setInterval(()=>{sec--;const e=document.getElementById("cd");
   if(e)e.textContent="0:0"+Math.max(sec,0);if(sec<=0)clearInterval(timer);},1000);
  document.getElementById("conf").textContent="Confidence "+d.confianza+"%";
