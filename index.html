@@ -8,6 +8,7 @@
 .card{background:linear-gradient(180deg,#1c180e,#100e08);border:1px solid #8a6d1f;border-radius:22px;padding:18px;margin:14px 0;box-shadow:0 0 25px #f5c54233}
 select,button{width:100%;padding:14px;margin:6px 0;border-radius:14px;border:1px solid #8a6d1f;background:#171410;color:#fff;font-size:16px}
 button{background:linear-gradient(90deg,#f5c542,#ff9800);color:#000;font-weight:bold;border:0}
+.live{text-align:center;color:#00e676;font-size:14px}
 .radar{width:140px;height:140px;margin:14px auto;border-radius:50%;border:2px solid #f5c542;display:flex;align-items:center;justify-content:center;font-size:50px;position:relative;box-shadow:0 0 35px #f5c54288,inset 0 0 35px #f5c54255}
 .radar:before,.radar:after{content:"";position:absolute;border-radius:50%;border:1px solid #f5c54266;animation:pulse 1.6s infinite}
 .radar:before{inset:16px}.radar:after{inset:34px;animation-delay:.5s}
@@ -28,7 +29,8 @@ button{background:linear-gradient(90deg,#f5c542,#ff9800);color:#000;font-weight:
 </style></head><body><div class="wrap">
 <h1>ALEX AI PRO</h1>
 <div class="card">
-<select id="pair"></select>
+<div class="live" id="live">● Revisando pares en vivo...</div>
+<select id="pair"><option>Cargando...</option></select>
 <select id="tf"><option>S5</option><option>S15</option><option>S30</option>
 <option selected>M1</option><option>M5</option><option>M15</option></select>
 <button onclick="go()">GET SIGNAL</button></div>
@@ -43,23 +45,26 @@ button{background:linear-gradient(90deg,#f5c542,#ff9800);color:#000;font-weight:
 <div class="grid" id="rows" style="margin-top:12px"></div></div>
 </div>
 <script>
-const GROUPS={
-"FOREX OTC":["EURUSD","GBPUSD","USDJPY","AUDUSD","USDCAD","USDCHF","NZDUSD",
-"EURGBP","EURJPY","GBPJPY","EURAUD","GBPAUD","AUDJPY","CADJPY","CHFJPY",
-"EURCAD","GBPCAD","AUDCAD","NZDJPY","EURNZD","GBPNZD","AUDNZD","EURCHF",
-"GBPCHF","AUDCHF","USDZAR","USDMXN","USDTRY","USDSGD","USDHKD"],
-"CRYPTO OTC":["BTCUSD","ETHUSD","LTCUSD","XRPUSD","SOLUSD","DOGEUSD",
-"ADAUSD","DOTUSD","LINKUSD","BCHUSD"],
-"COMMODITIES OTC":["XAUUSD","XAGUSD","WTI","BRENT"],
-"INDICES OTC":["US100","US500","US30","DE40"],
-"STOCKS OTC":["AAPL","MSFT","AMZN","TSLA","NVDA","META","GOOGL","NFLX"]};
 const sel=document.getElementById("pair");
-for(const g in GROUPS){
-  const og=document.createElement("optgroup");og.label=g;
-  GROUPS[g].forEach(p=>{const o=document.createElement("option");
-    o.value=p+"_otc";o.textContent=p+" OTC";og.appendChild(o);});
-  sel.appendChild(og);
+async function loadPairs(){
+  try{
+    const d=await fetch("/pairs").then(r=>r.json());
+    sel.innerHTML="";
+    d.pairs.forEach(p=>{
+      const o=document.createElement("option");
+      o.value=p.pair;
+      const pr=p.precio>100?p.precio.toFixed(2):p.precio.toFixed(5);
+      o.textContent=`● ${p.nombre} · ${pr} · ${p.cambio>0?"+":""}${p.cambio.toFixed(2)}%`;
+      sel.appendChild(o);
+    });
+    document.getElementById("live").textContent=
+      `● ${d.total} PARES EN VIVO · PRECIO REAL BINANCE`;
+  }catch(e){
+    document.getElementById("live").textContent="● Sin conexión, reabre la app";
+  }
 }
+loadPairs();
+setInterval(loadPairs,60000);
 const names=["Trend · 15 min","EMA 50/200","Momentum","RSI","MACD","Price / EMA 20"];
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let timer;
@@ -101,7 +106,7 @@ async function go(){
  sig.classList.remove("pop");void sig.offsetWidth;sig.classList.add("pop");
  const price=Number(d.precio).toFixed(d.precio>100?2:5);
  let sec=5;
- info.innerHTML=`Open <b>${up?"Higher":"Lower"}</b> for ${t} · ${p}<br>
+ info.innerHTML=`Open <b>${up?"Higher":"Lower"}</b> for ${t} · ${p.replace("_otc","")}<br>
  Price ${price} · RSI ${d.rsi}<br><small>${d.fuente||""}</small><br>
  ⏱ Enter within <b id="cd">0:05</b>`;
  timer=setInterval(()=>{sec--;const e=document.getElementById("cd");
