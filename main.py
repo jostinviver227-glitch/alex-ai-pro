@@ -10,82 +10,48 @@ TOKEN = os.getenv("BOT_TOKEN", "")
 URL = "https://alex-ai-pro.onrender.com"
 BIN = "https://data-api.binance.vision/api/v3"
 
-FOREX = ["EURUSD","GBPUSD","USDJPY","AUDUSD","USDCAD","USDCHF","NZDUSD",
-"EURGBP","EURJPY","GBPJPY","EURAUD","GBPAUD","AUDJPY","CADJPY","CHFJPY",
-"EURCAD","GBPCAD","AUDCAD","NZDJPY","EURNZD","GBPNZD","AUDNZD","EURCHF",
-"GBPCHF","AUDCHF","USDZAR","USDMXN","USDTRY","USDSGD","USDHKD"]
-SYMBOLS = {}
-for p in FOREX:
-    SYMBOLS[p+"_otc"] = (p[3:]+"=X") if p.startswith("USD") else (p+"=X")
-SYMBOLS.update({
-"BTCUSD_otc":"BTC-USD","ETHUSD_otc":"ETH-USD","LTCUSD_otc":"LTC-USD",
-"XRPUSD_otc":"XRP-USD","SOLUSD_otc":"SOL-USD","DOGEUSD_otc":"DOGE-USD",
-"ADAUSD_otc":"ADA-USD","DOTUSD_otc":"DOT-USD","LINKUSD_otc":"LINK-USD",
-"BCHUSD_otc":"BCH-USD","XAUUSD_otc":"GC=F","XAGUSD_otc":"SI=F",
-"WTI_otc":"CL=F","BRENT_otc":"BZ=F","US100_otc":"^IXIC","US500_otc":"^GSPC",
-"US30_otc":"^DJI","DE40_otc":"^GDAXI","AAPL_otc":"AAPL","MSFT_otc":"MSFT",
-"AMZN_otc":"AMZN","TSLA_otc":"TSLA","NVDA_otc":"NVDA","META_otc":"META",
-"GOOGL_otc":"GOOGL","NFLX_otc":"NFLX"})
-BINANCE = {"BTCUSD_otc":"BTCUSDT","ETHUSD_otc":"ETHUSDT","LTCUSD_otc":"LTCUSDT",
-"XRPUSD_otc":"XRPUSDT","SOLUSD_otc":"SOLUSDT","DOGEUSD_otc":"DOGEUSDT",
-"ADAUSD_otc":"ADAUSDT","DOTUSD_otc":"DOTUSDT","LINKUSD_otc":"LINKUSDT",
-"BCHUSD_otc":"BCHUSDT"}
+CANDIDATES = ["BTC","ETH","BNB","SOL","XRP","DOGE","ADA","TRX","AVAX","LINK",
+"DOT","LTC","BCH","NEAR","UNI","ATOM","XLM","ETC","FIL","APT","ARB","OP",
+"INJ","SUI","PEPE","SHIB","TON","ICP","HBAR","VET"]
+BINANCE = {c+"USD_otc": c+"USDT" for c in CANDIDATES}
 TF_SEC = {"S5":5,"S15":15,"S30":30,"M1":60,"M5":300,"M15":900}
-TICKS = defaultdict(lambda: deque(maxlen=6000))
-ACTIVE = {"EURUSD_otc","GBPUSD_otc","USDJPY_otc","AUDUSD_otc",
-          "EURGBP_otc","BTCUSD_otc","ETHUSD_otc","XAUUSD_otc"}
 
 def get_json(u):
     req = urllib.request.Request(u, headers={"User-Agent":"Mozilla/5.0"})
     return json.load(urllib.request.urlopen(req, timeout=10))
 
-def price_now(pair):
-    if pair in BINANCE:
-        t = get_json(f"{BIN}/ticker/price?symbol={BINANCE[pair]}")
-        return float(t["price"])
-    sym = SYMBOLS.get(pair, "EURUSD=X")
-    d = get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1m&range=1d")
-    r = d["chart"]["result"][0]
-    c = [x for x in r["indicators"]["quote"][0]["close"] if x]
-    return r["meta"].get("regularMarketPrice") or c[-1]
+@app.get("/", response_class=HTMLResponse)
+def home():
+    return open("index.html", encoding="utf-8").read()
+
+@app.get("/pairs")
+def pairs():
+    try:
+        tickers = get_json(f"{BIN}/ticker/24hr")
+        alive = {t["symbol"]: t for t in tickers}
+        out = []
+        for c in CANDIDATES:
+            t = alive.get(c+"USDT")
+            if t and float(t["volume"]) > 0:
+                out.append({"pair": c+"USD_otc", "nombre": c+"USD",
+                            "precio": float(t["lastPrice"]),
+                            "cambio": float(t["priceChangePercent"])})
+        return {"pairs": out, "total": len(out)}
+    except Exception as e:
+        return {"pairs": [], "error": str(e)}
 
 def history(pair, tf):
     sec = TF_SEC[tf]
-    if pair in BINANCE:
-        s = BINANCE[pair]
-        if sec < 60:
-            kl = get_json(f"{BIN}/klines?symbol={s}&interval=1s&limit=1000")
-            buckets = {}
-            for k in kl:
-                buckets[int(k[0]/1000)//sec*sec] = float(k[4])
-            return [buckets[k] for k in sorted(buckets)]
-        iv = {60:"1m",300:"5m",900:"15m"}[sec]
-        kl = get_json(f"{BIN}/klines?symbol={s}&interval={iv}&limit=300")
-        return [float(k[4]) for k in kl]
-    sym = SYMBOLS.get(pair, "EURUSD=X")
-    iv = {60:"1m",300:"5m",900:"15m"}.get(sec, "1m")
-    d = get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval={iv}&range=5d")
-    r = d["chart"]["result"][0]
-    return [x for x in r["indicators"]["quote"][0]["close"] if x]
-
-def collector():
-    while True:
-        for pair in list(ACTIVE):
-            if pair in BINANCE:
-                continue
-            try:
-                TICKS[pair].append((time.time(), price_now(pair)))
-            except Exception:
-                pass
-        time.sleep(3)
-
-threading.Thread(target=collector, daemon=True).start()
-
-def own_candles(pair, sec):
-    buckets = {}
-    for ts, price in TICKS[pair]:
-        buckets[int(ts // sec) * sec] = price
-    return [buckets[k] for k in sorted(buckets)]
+    s = BINANCE[pair]
+    if sec < 60:
+        kl = get_json(f"{BIN}/klines?symbol={s}&interval=1s&limit=1000")
+        buckets = {}
+        for k in kl:
+            buckets[int(k[0]/1000)//sec*sec] = float(k[4])
+        return [buckets[k] for k in sorted(buckets)]
+    iv = {60:"1m",300:"5m",900:"15m"}[sec]
+    kl = get_json(f"{BIN}/klines?symbol={s}&interval={iv}&limit=300")
+    return [float(k[4]) for k in kl]
 
 def ema(v, n):
     k = 2/(n+1); e = v[0]
@@ -98,24 +64,12 @@ def rsi(v, n=14):
         d = v[i] - v[i-1]; g += max(d,0); l += max(-d,0)
     return 100 if l == 0 else 100 - 100/(1 + g/l)
 
-@app.get("/", response_class=HTMLResponse)
-def home():
-    return open("index.html", encoding="utf-8").read()
-
 @app.get("/signal")
-def signal(pair: str = "EURUSD_otc", tf: str = "M1"):
-    ACTIVE.add(pair)
-    sec = TF_SEC.get(tf, 60)
+def signal(pair: str = "BTCUSD_otc", tf: str = "M1"):
+    if pair not in BINANCE:
+        pair = "BTCUSD_otc"
     try:
-        if pair in BINANCE or sec >= 60:
-            c = history(pair, tf)
-            fuente = f"velas {tf} exactas" + (" · Binance en vivo" if pair in BINANCE else "")
-        else:
-            c = own_candles(pair, sec)
-            fuente = f"velas {tf} propias"
-            if len(c) < 30:
-                fuente = f"calentando {tf}: {len(c)}/30 velas, usando 1m"
-                c = history(pair, "M1")
+        c = history(pair, tf)
     except Exception as e:
         return {"senal":"COMPRA","votos":[1]*6,"confianza":50,"error":str(e)}
     precio = c[-1]
@@ -130,7 +84,8 @@ def signal(pair: str = "EURUSD_otc", tf: str = "M1"):
     senal = "COMPRA" if sum(votos) >= 0 else "VENTA"
     return {"senal":senal, "votos":votos,
             "confianza":round(55 + abs(sum(votos))/6*40),
-            "precio":precio, "rsi":round(r,1), "tf":tf, "fuente":fuente}
+            "precio":precio, "rsi":round(r,1), "tf":tf,
+            "fuente":f"velas {tf} exactas · Binance en vivo"}
 
 def tg(method, payload):
     req = urllib.request.Request(f"https://api.telegram.org/bot{TOKEN}/{method}",
