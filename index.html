@@ -44,7 +44,7 @@ button{background:linear-gradient(90deg,#f5c542,#ff9800);color:#000;font-weight:
 const sel=document.getElementById("pair");
 let ws,reqId=0;const pending={};
 function connect(){
-  ws=new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=1089");
+  ws=new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
   ws.onopen=()=>loadPairs();
   ws.onmessage=e=>{
     const d=JSON.parse(e.data);
@@ -56,15 +56,21 @@ function connect(){
 function send(obj){return new Promise(res=>{
   obj.req_id=++reqId;pending[obj.req_id]=res;ws.send(JSON.stringify(obj));});}
 async function loadPairs(){
-  const d=await send({active_symbols:"brief",product_type:"basic"});
-  const open=(d.active_symbols||[]).filter(s=>s.exchange_is_open==1&&
-    ["forex","cryptocurrency","commodities","indices"].includes(s.market));
+  const d=await send({active_symbols:"brief"});
+  let list=d.active_symbols||[];
+  const open=list.filter(s=>{
+    const isOpen=s.exchange_is_open===undefined||s.exchange_is_open==1;
+    const mkt=(s.market||s.underlying_market||"").toLowerCase();
+    const real=!mkt||["forex","cryptocurrency","commodities","indices"].includes(mkt);
+    return isOpen&&real;});
+  if(open.length)list=open;
   sel.innerHTML="";
-  open.forEach(s=>{const o=document.createElement("option");
-    o.value=s.symbol;o.textContent="● "+s.display_name+" · ABIERTO";
+  list.forEach(s=>{const o=document.createElement("option");
+    o.value=s.underlying_symbol||s.symbol;
+    o.textContent="● "+(s.underlying_symbol_name||s.display_name||o.value)+" · ABIERTO";
     sel.appendChild(o);});
   document.getElementById("live").textContent=
-    `● ${open.length} MERCADOS ABIERTOS · DERIV EN VIVO`;
+    `● ${list.length} MERCADOS ABIERTOS · DERIV EN VIVO`;
 }
 connect();
 const TF={S5:5,S15:15,S30:30,M1:60,M5:300,M15:900};
@@ -73,7 +79,7 @@ async function getCandles(symbol,tf){
   if(sec>=60){
     const d=await send({ticks_history:symbol,style:"candles",
       granularity:sec,count:300,end:"latest"});
-    return d.candles.map(c=>({o:+c.open,h:+c.high,l:+c.low,c:+c.close}));
+    return (d.candles||[]).map(c=>({o:+c.open,h:+c.high,l:+c.low,c:+c.close}));
   }
   const d=await send({ticks_history:symbol,style:"ticks",
     count:Math.min(sec*300,5000),end:"latest"});
@@ -123,6 +129,7 @@ async function go(){
   const symbol=sel.value,tf=document.getElementById("tf").value;
   const name=sel.options[sel.selectedIndex].textContent;
   const candles=await getCandles(symbol,tf);
+  if(!candles.length){info.textContent="Sin velas para ese mercado ahora";return;}
   document.getElementById("chartinfo").textContent=
     `${name} · velas ${tf} reales · ${candles.length} velas`;
   for(let x=0;x<=760;x+=38){draw(candles,x);await wait(45);}
