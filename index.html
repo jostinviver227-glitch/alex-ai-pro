@@ -23,6 +23,14 @@ button.alt{background:#171410;color:#f5c542;border:1px solid #f5c542}
 .scan{color:#f5c542}.pop{animation:pop .6s both}
 @keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
 .row{display:flex;justify-content:space-between;padding:10px 4px;border-bottom:1px solid #332a12}
+.camwrap{position:relative;border:2px solid #f5c542;border-radius:16px;overflow:hidden;display:none}
+.camwrap img{width:100%;display:block}
+#line{position:absolute;top:0;bottom:0;width:4px;background:#f5c542;box-shadow:0 0 20px #f5c542;left:0}
+.corner{position:absolute;width:34px;height:34px;border:4px solid #f5c542}
+.tl{top:8px;left:8px;border-right:0;border-bottom:0}
+.tr{top:8px;right:8px;border-left:0;border-bottom:0}
+.bl{bottom:8px;left:8px;border-right:0;border-top:0}
+.br{bottom:8px;right:8px;border-left:0;border-top:0}
 </style></head><body><div class="wrap">
 <h1>ALEX AI PRO</h1>
 <div class="card">
@@ -31,7 +39,15 @@ button.alt{background:#171410;color:#f5c542;border:1px solid #f5c542}
 <select id="tf"><option>S5</option><option>S15</option><option>S30</option>
 <option selected>M1</option><option>M5</option><option>M15</option></select>
 <button onclick="go()">GET SIGNAL</button>
-<button class="alt" onclick="scanAll()">🔎 SCAN DIVISAS</button></div>
+<button class="alt" onclick="scanAll()">🔎 SCAN DIVISAS</button>
+<button class="alt" onclick="document.getElementById('cam').click()">📷 ESCANEAR MI GRÁFICO</button>
+<input id="cam" type="file" accept="image/*" capture="environment" style="display:none">
+<div class="camwrap" id="camwrap">
+<img id="photo"><div id="line"></div>
+<div class="corner tl"></div><div class="corner tr"></div>
+<div class="corner bl"></div><div class="corner br"></div></div>
+<div class="center">Foto o captura de tu gráfico, que se vean las velas</div>
+</div>
 <div class="card" id="scancard" style="display:none">
 <b>Scanner de divisas</b><div id="scanlist"></div></div>
 <div class="card"><canvas id="chart" width="760" height="380"></canvas>
@@ -39,10 +55,10 @@ button.alt{background:#171410;color:#f5c542;border:1px solid #f5c542}
 <div class="card">
 <div class="radar"><span id="icon">◈</span></div>
 <div id="sig">READY</div>
-<div class="center" id="info">Elige par o toca SCAN DIVISAS</div>
+<div class="center" id="info">Elige par, SCAN o cámara 📷</div>
 <p class="center" id="conf"></p>
 <div class="bar"><div id="bar"></div></div></div>
-<div class="card"><b>Readings · live market</b>
+<div class="card"><b>Readings</b>
 <div class="grid" id="rows" style="margin-top:12px"></div></div>
 </div>
 <script>
@@ -121,24 +137,16 @@ function analyze(candles){
   const macd=ema(c,12)-ema(c,26),macdP=ema(c.slice(0,-1),12)-ema(c.slice(0,-1),26);
   const votos=[e20>e50?1:-1,e50>e200?1:-1,p>c[c.length-11]?1:-1,
     r>55?1:r<45?-1:(p>e20?1:-1),macd>macdP?1:-1,p>e20?1:-1];
-  return {c,p,r,votos,sum:votos.reduce((a,b)=>a+b,0)};
+  return {p,r,votos,sum:votos.reduce((a,b)=>a+b,0)};
 }
 const names=["Trend","EMA 50/200","Momentum","RSI","MACD","Price / EMA 20"];
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let timer;
-async function showSignal(symbol,name,tf){
+async function present(name,tf,a,extra){
   clearInterval(timer);
   const sig=document.getElementById("sig"),info=document.getElementById("info"),
   icon=document.getElementById("icon"),rows=document.getElementById("rows");
-  rows.innerHTML="";sig.textContent="Scanning...";sig.style.color="#f5c542";
-  icon.innerHTML='<span class="spin">◌</span>';
-  const candles=await getCandles(symbol,tf);
-  if(!candles.length){info.textContent="Sin velas para ese mercado ahora";return;}
-  document.getElementById("chartinfo").textContent=
-    `${name} · velas ${tf} reales · ${candles.length} velas`;
-  for(let x=0;x<=760;x+=32){draw(candles,x);await wait(50);}
-  draw(candles);
-  const a=analyze(candles);
+  rows.innerHTML="";
   const cards=names.map(n=>{const d=document.createElement("div");
     d.className="ind";d.innerHTML=`<small>${n}</small><b class="scan">Scanning...</b>`;
     rows.appendChild(d);return d;});
@@ -155,12 +163,25 @@ async function showSignal(symbol,name,tf){
   sig.classList.remove("pop");void sig.offsetWidth;sig.classList.add("pop");
   let sec=5;
   info.innerHTML=`<b>${name}</b><br>Open <b>${up?"Higher":"Lower"}</b> for ${tf}<br>
-  Price ${a.p} · RSI ${a.r.toFixed(1)}<br>
-  ⏱ Enter within <b id="cd">0:05</b>`;
+  ${extra}<br>⏱ Enter within <b id="cd">0:05</b>`;
   timer=setInterval(()=>{sec--;const e=document.getElementById("cd");
     if(e)e.textContent="0:0"+Math.max(sec,0);if(sec<=0)clearInterval(timer);},1000);
   document.getElementById("conf").textContent="Confidence "+conf+"%";
   document.getElementById("bar").style.width=conf+"%";
+}
+async function showSignal(symbol,name,tf){
+  const sig=document.getElementById("sig"),icon=document.getElementById("icon");
+  sig.textContent="Scanning...";sig.style.color="#f5c542";
+  icon.innerHTML='<span class="spin">◌</span>';
+  const candles=await getCandles(symbol,tf);
+  if(!candles.length){document.getElementById("info").textContent=
+    "Sin velas para ese mercado ahora";return;}
+  document.getElementById("chartinfo").textContent=
+    `${name} · velas ${tf} reales · ${candles.length} velas`;
+  for(let x=0;x<=760;x+=32){draw(candles,x);await wait(50);}
+  draw(candles);
+  const a=analyze(candles);
+  present(name,tf,a,`Price ${a.p} · RSI ${a.r.toFixed(1)}`);
 }
 function go(){showSignal(sel.value,
   sel.options[sel.selectedIndex].textContent,
@@ -178,8 +199,8 @@ async function scanAll(){
   for(let i=0;i<divisas.length;i++){
     info.textContent=`Escaneando ${divisas[i].name} (${i+1}/${divisas.length})...`;
     try{const candles=await getCandles(divisas[i].sym,tf);
-      if(candles.length>30){const a=analyze(candles);
-        results.push({...divisas[i],sum:a.sum});}}catch(e){}
+      if(candles.length>30)results.push({...divisas[i],
+        sum:analyze(candles).sum});}catch(e){}
   }
   results.sort((x,y)=>Math.abs(y.sum)-Math.abs(x.sum));
   list.innerHTML=results.slice(0,8).map(r=>{
@@ -190,4 +211,52 @@ async function scanAll(){
   if(results.length){sel.value=results[0].sym;
     showSignal(results[0].sym,results[0].name,tf);}
 }
+/* CAMARA: lee velas verdes/rojas de tu foto */
+document.getElementById("cam").onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  const url=URL.createObjectURL(file);
+  const img=document.getElementById("photo");
+  img.src=url;
+  document.getElementById("camwrap").style.display="block";
+  await new Promise(r=>img.onload=r);
+  const line=document.getElementById("line");
+  const sig=document.getElementById("sig"),icon=document.getElementById("icon");
+  sig.textContent="Scanning...";sig.style.color="#f5c542";
+  icon.innerHTML='<span class="spin">◌</span>';
+  for(let p=0;p<=100;p+=4){line.style.left=p+"%";await wait(55);}
+  const cv=document.createElement("canvas");
+  cv.width=400;cv.height=Math.round(400*img.naturalHeight/img.naturalWidth);
+  const x=cv.getContext("2d");x.drawImage(img,0,0,cv.width,cv.height);
+  const d=x.getImageData(0,0,cv.width,cv.height).data;
+  const cols=[];
+  for(let cx=0;cx<cv.width;cx+=8){
+    let g=0,r=0,gy=0,ry=0;
+    for(let cy=0;cy<cv.height;cy+=2){
+      const i=(cy*cv.width+cx)*4,R=d[i],G=d[i+1],B=d[i+2];
+      if(G>110&&G>R+35&&G>B+20){g++;gy+=cy;}
+      if(R>130&&R>G+45&&R>B+30){r++;ry+=cy;}
+    }
+    if(g+r>4)cols.push({up:g>=r,y:(g>=r?gy/Math.max(g,1):ry/Math.max(r,1)),g,r});
+  }
+  if(cols.length<6){
+    document.getElementById("info").textContent=
+      "No vi velas claras. Sube captura más cerca, velas verdes y rojas grandes.";
+    sig.textContent="READY";return;}
+  const last=cols.slice(-10),prev=cols.slice(-25,-10);
+  const upLast=last.filter(c=>c.up).length/last.length;
+  const yLast=last.reduce((a,c)=>a+c.y,0)/last.length;
+  const yPrev=prev.length?prev.reduce((a,c)=>a+c.y,0)/prev.length:yLast;
+  const gTot=cols.reduce((a,c)=>a+c.g,0),rTot=cols.reduce((a,c)=>a+c.r,0);
+  const votos=[
+    yLast<yPrev?1:-1,
+    upLast>0.5?1:-1,
+    cols[cols.length-1].up?1:-1,
+    gTot>rTot?1:-1,
+    last.slice(-4).filter(c=>c.up).length>=2?1:-1,
+    yLast<cv.height/2?1:-1];
+  const a={votos,sum:votos.reduce((s,v)=>s+v,0)};
+  const tf=document.getElementById("tf").value;
+  present("Tu gráfico 📷",tf,a,
+    `Velas verdes ${Math.round(gTot/(gTot+rTot)*100)}% · rojas ${Math.round(rTot/(gTot+rTot)*100)}%`);
+};
 </script></body></html>
