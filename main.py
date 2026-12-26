@@ -8,11 +8,28 @@ app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 TOKEN = os.getenv("BOT_TOKEN", "")
 URL = "https://alex-ai-pro.onrender.com"
-SYMBOLS = {"EURUSD_otc":"EURUSD=X","GBPUSD_otc":"GBPUSD=X","USDJPY_otc":"JPY=X",
-"AUDUSD_otc":"AUDUSD=X","EURGBP_otc":"EURGBP=X","BTCUSD_otc":"BTC-USD",
-"ETHUSD_otc":"ETH-USD","XAUUSD_otc":"GC=F"}
+
+FOREX = ["EURUSD","GBPUSD","USDJPY","AUDUSD","USDCAD","USDCHF","NZDUSD",
+"EURGBP","EURJPY","GBPJPY","EURAUD","GBPAUD","AUDJPY","CADJPY","CHFJPY",
+"EURCAD","GBPCAD","AUDCAD","NZDJPY","EURNZD","GBPNZD","AUDNZD","EURCHF",
+"GBPCHF","AUDCHF","USDZAR","USDMXN","USDTRY","USDSGD","USDHKD"]
+SYMBOLS = {}
+for p in FOREX:
+    SYMBOLS[p+"_otc"] = (p[3:]+"=X") if p.startswith("USD") else (p+"=X")
+SYMBOLS.update({
+"BTCUSD_otc":"BTC-USD","ETHUSD_otc":"ETH-USD","LTCUSD_otc":"LTC-USD",
+"XRPUSD_otc":"XRP-USD","SOLUSD_otc":"SOL-USD","DOGEUSD_otc":"DOGE-USD",
+"ADAUSD_otc":"ADA-USD","DOTUSD_otc":"DOT-USD","LINKUSD_otc":"LINK-USD",
+"BCHUSD_otc":"BCH-USD","XAUUSD_otc":"GC=F","XAGUSD_otc":"SI=F",
+"WTI_otc":"CL=F","BRENT_otc":"BZ=F","US100_otc":"^IXIC","US500_otc":"^GSPC",
+"US30_otc":"^DJI","DE40_otc":"^GDAXI","AAPL_otc":"AAPL","MSFT_otc":"MSFT",
+"AMZN_otc":"AMZN","TSLA_otc":"TSLA","NVDA_otc":"NVDA","META_otc":"META",
+"GOOGL_otc":"GOOGL","NFLX_otc":"NFLX"})
+
 TF_SEC = {"S5":5,"S15":15,"S30":30,"M1":60,"M5":300,"M15":900}
 TICKS = defaultdict(lambda: deque(maxlen=4000))
+ACTIVE = {"EURUSD_otc","GBPUSD_otc","USDJPY_otc","AUDUSD_otc",
+          "EURGBP_otc","BTCUSD_otc","ETHUSD_otc","XAUUSD_otc"}
 
 def fetch(pair):
     sym = SYMBOLS.get(pair, "EURUSD=X")
@@ -25,7 +42,7 @@ def fetch(pair):
 
 def collector():
     while True:
-        for pair in SYMBOLS:
+        for pair in list(ACTIVE):
             try:
                 _, price = fetch(pair)
                 TICKS[pair].append((time.time(), price))
@@ -56,8 +73,13 @@ def rsi(v, n=14):
 def home():
     return open("index.html", encoding="utf-8").read()
 
+@app.get("/pairs")
+def pairs():
+    return {"pairs": sorted(SYMBOLS.keys())}
+
 @app.get("/signal")
 def signal(pair: str = "EURUSD_otc", tf: str = "M1"):
+    ACTIVE.add(pair)
     sec = TF_SEC.get(tf, 60)
     c = candles(pair, sec)
     fuente = f"velas {tf} propias"
