@@ -25,17 +25,29 @@ SYMBOLS.update({
 "US30_otc":"^DJI","DE40_otc":"^GDAXI","AAPL_otc":"AAPL","MSFT_otc":"MSFT",
 "AMZN_otc":"AMZN","TSLA_otc":"TSLA","NVDA_otc":"NVDA","META_otc":"META",
 "GOOGL_otc":"GOOGL","NFLX_otc":"NFLX"})
+BINANCE = {"BTCUSD_otc":"BTCUSDT","ETHUSD_otc":"ETHUSDT","LTCUSD_otc":"LTCUSDT",
+"XRPUSD_otc":"XRPUSDT","SOLUSD_otc":"SOLUSDT","DOGEUSD_otc":"DOGEUSDT",
+"ADAUSD_otc":"ADAUSDT","DOTUSD_otc":"DOTUSDT","LINKUSD_otc":"LINKUSDT",
+"BCHUSD_otc":"BCHUSDT"}
 
 TF_SEC = {"S5":5,"S15":15,"S30":30,"M1":60,"M5":300,"M15":900}
-TICKS = defaultdict(lambda: deque(maxlen=4000))
+TICKS = defaultdict(lambda: deque(maxlen=6000))
 ACTIVE = {"EURUSD_otc","GBPUSD_otc","USDJPY_otc","AUDUSD_otc",
           "EURGBP_otc","BTCUSD_otc","ETHUSD_otc","XAUUSD_otc"}
 
-def fetch(pair):
-    sym = SYMBOLS.get(pair, "EURUSD=X")
-    u = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1m&range=1d"
+def get_json(u):
     req = urllib.request.Request(u, headers={"User-Agent":"Mozilla/5.0"})
-    data = json.load(urllib.request.urlopen(req, timeout=10))
+    return json.load(urllib.request.urlopen(req, timeout=10))
+
+def fetch(pair):
+    if pair in BINANCE:
+        s = BINANCE[pair]
+        kl = get_json(f"https://api.binance.com/api/v3/klines?symbol={s}&interval=1m&limit=300")
+        c = [float(k[4]) for k in kl]
+        t = get_json(f"https://api.binance.com/api/v3/ticker/price?symbol={s}")
+        return c, float(t["price"])
+    sym = SYMBOLS.get(pair, "EURUSD=X")
+    data = get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1m&range=1d")
     r = data["chart"]["result"][0]
     c = [x for x in r["indicators"]["quote"][0]["close"] if x]
     return c, r["meta"].get("regularMarketPrice") or c[-1]
@@ -48,7 +60,7 @@ def collector():
                 TICKS[pair].append((time.time(), price))
             except Exception:
                 pass
-        time.sleep(5)
+        time.sleep(3)
 
 threading.Thread(target=collector, daemon=True).start()
 
@@ -73,21 +85,19 @@ def rsi(v, n=14):
 def home():
     return open("index.html", encoding="utf-8").read()
 
-@app.get("/pairs")
-def pairs():
-    return {"pairs": sorted(SYMBOLS.keys())}
-
 @app.get("/signal")
 def signal(pair: str = "EURUSD_otc", tf: str = "M1"):
     ACTIVE.add(pair)
     sec = TF_SEC.get(tf, 60)
     c = candles(pair, sec)
     fuente = f"velas {tf} propias"
+    if pair in BINANCE:
+        fuente += " · Binance en vivo"
     if len(c) < 30:
         try:
-            yahoo, _ = fetch(pair)
+            hist, _ = fetch(pair)
             fuente = f"calentando {tf}: {len(c)}/30 velas, usando 1m"
-            c = yahoo
+            c = hist
         except Exception as e:
             return {"senal":"COMPRA","votos":[1]*6,"confianza":50,"error":str(e)}
     precio = c[-1]
