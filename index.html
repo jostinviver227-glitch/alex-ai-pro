@@ -3,43 +3,78 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-body{margin:0;font-family:Arial;background:#050816;color:#fff;text-align:center;padding:20px}
-h1{color:#00e5ff}.card{background:#0d1330;border:1px solid #26306b;border-radius:18px;padding:18px;margin:14px auto;max-width:420px}
-select,button{width:100%;padding:14px;margin:7px 0;border-radius:12px;border:0;font-size:17px}
-button{background:#00c853;color:#fff;font-weight:bold}
-#sig{font-size:42px;font-weight:bold;margin:10px}
-.row{display:flex;justify-content:space-between;padding:9px 4px;border-bottom:1px solid #222a55}
-</style></head><body>
+*{box-sizing:border-box}body{margin:0;font-family:Arial;background:#0a0906;color:#fff;padding:16px}
+.wrap{max-width:430px;margin:auto}
+h1{text-align:center;color:#f5c542;letter-spacing:2px;margin:8px}
+.card{background:linear-gradient(180deg,#1c180e,#100e08);border:1px solid #8a6d1f;border-radius:22px;padding:18px;margin:14px 0;box-shadow:0 0 25px #f5c54233}
+select,button{width:100%;padding:14px;margin:6px 0;border-radius:14px;border:1px solid #8a6d1f;background:#171410;color:#fff;font-size:16px}
+button{background:linear-gradient(90deg,#f5c542,#ff9800);color:#000;font-weight:bold;border:0}
+.radar{width:150px;height:150px;margin:18px auto;border-radius:50%;border:2px solid #f5c542;display:flex;align-items:center;justify-content:center;font-size:52px;position:relative;box-shadow:0 0 35px #f5c54288,inset 0 0 35px #f5c54255}
+.radar:before,.radar:after{content:"";position:absolute;border-radius:50%;border:1px solid #f5c54266;animation:pulse 1.6s infinite}
+.radar:before{inset:18px}.radar:after{inset:38px;animation-delay:.5s}
+@keyframes pulse{0%{transform:scale(.85);opacity:1}100%{transform:scale(1.15);opacity:.15}}
+.spin{animation:spin 1.2s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+#sig{font-size:46px;font-weight:900;text-align:center;letter-spacing:2px}
+.center{text-align:center;color:#d8c690}
+.bar{height:10px;background:#2a2415;border-radius:99px;overflow:hidden}
+.bar div{height:100%;background:linear-gradient(90deg,#f5c542,#00e676);width:0;transition:width 1s}
+.row{display:flex;justify-content:space-between;padding:10px 2px;border-bottom:1px solid #332a12;animation:fade .5s both}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
+.pop{animation:pop .6s both}@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+</style></head><body><div class="wrap">
 <h1>ALEX AI PRO</h1>
 <div class="card">
 <select id="pair">
 <option>EURUSD_otc</option><option>GBPUSD_otc</option><option>USDJPY_otc</option>
 <option>AUDUSD_otc</option><option>EURGBP_otc</option><option>BTCUSD_otc</option>
-<option>ETHUSD_otc</option><option>XAUUSD_otc</option>
-</select>
-<select id="tf">
-<option>S5</option><option>S15</option><option>S30</option>
-<option selected>M1</option><option>M5</option><option>M15</option>
-</select>
-<button onclick="go()">ANALIZAR MERCADO</button>
-<div id="sig">---</div>
-<div id="info">Elige par y temporalidad</div>
+<option>ETHUSD_otc</option><option>XAUUSD_otc</option></select>
+<select id="tf"><option>S5</option><option>S15</option><option>S30</option>
+<option selected>M1</option><option>M5</option><option>M15</option></select>
+<button onclick="go()">GET SIGNAL</button>
+</div>
+<div class="card" id="result">
+<div class="radar"><span id="icon">◈</span></div>
+<div id="sig">READY</div>
+<div class="center" id="info">Elige par y temporalidad</div>
+<p class="center" id="conf"></p>
+<div class="bar"><div id="bar"></div></div>
 </div>
 <div class="card" id="rows"></div>
+</div>
 <script>
-const names=["Tendencia","EMA 50/200","Momento","RSI","MACD","Precio / EMA 20"];
+const names=["Trend · 15 min","EMA 50/200","Momentum","RSI","MACD","Price / EMA 20"];
+const steps=["Reading the trend...","Checking momentum...","Scanning RSI...","Confirming MACD..."];
+let timer;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function go(){
-  document.getElementById("sig").textContent="...";
-  const p=document.getElementById("pair").value;
-  const t=document.getElementById("tf").value;
-  const d=await (await fetch(`/signal?pair=${p}&tf=${t}`)).json();
-  const s=document.getElementById("sig");
-  s.textContent=d.senal;
-  s.style.color=d.senal==="COMPRA"?"#00e676":"#ff5252";
-  document.getElementById("info").textContent=
-    `Confianza ${d.confianza}% · Precio ${d.precio} · RSI ${d.rsi}`;
-  document.getElementById("rows").innerHTML=names.map((n,i)=>
-    `<div class="row"><span>${n}</span><b style="color:${d.votos[i]>0?"#00e676":"#ff5252"}">${d.votos[i]>0?"COMPRA":"VENTA"}</b></div>`
-  ).join("");
+  clearInterval(timer);
+  const sig=document.getElementById("sig"),info=document.getElementById("info");
+  const icon=document.getElementById("icon");
+  document.getElementById("rows").innerHTML="";
+  document.getElementById("bar").style.width="0";
+  sig.textContent="Analyzing...";sig.style.color="#f5c542";
+  icon.innerHTML='<span class="spin">◌</span>';
+  const p=document.getElementById("pair").value,t=document.getElementById("tf").value;
+  const req=fetch(`/signal?pair=${p}&tf=${t}`).then(r=>r.json());
+  for(const s of steps){info.textContent=s;await wait(650);}
+  const d=await req;
+  const up=d.senal==="COMPRA";
+  icon.textContent=up?"↗":"↘";
+  icon.style.color=up?"#00e676":"#ff5252";
+  sig.textContent=up?"HIGHER":"LOWER";
+  sig.style.color=up?"#00e676":"#ff5252";
+  sig.classList.remove("pop");void sig.offsetWidth;sig.classList.add("pop");
+  const price=Number(d.precio).toFixed(d.precio>100?2:5);
+  let sec=5;
+  info.innerHTML=`Open <b>${up?"Higher":"Lower"}</b> for ${t} · ${p}<br>Price ${price} · RSI ${d.rsi}<br>⏱ Enter within <b id="cd">0:05</b>`;
+  timer=setInterval(()=>{sec--;const e=document.getElementById("cd");
+    if(e)e.textContent="0:0"+Math.max(sec,0);if(sec<=0)clearInterval(timer);},1000);
+  document.getElementById("conf").textContent="Confidence "+d.confianza+"%";
+  document.getElementById("bar").style.width=d.confianza+"%";
+  document.getElementById("rows").innerHTML="<b>Readings · live market</b>"+
+    names.map((n,i)=>`<div class="row" style="animation-delay:${i*0.12}s">
+    <span>${n}</span><b style="color:${d.votos[i]>0?"#00e676":"#ff5252"}">
+    ${d.votos[i]>0?"HIGHER ↗":"LOWER ↘"}</b></div>`).join("");
 }
 </script></body></html>
