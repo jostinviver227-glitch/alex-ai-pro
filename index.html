@@ -6,48 +6,83 @@
 <title>ALEX AI trade</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-body{background:#071018;color:#fff;font-family:Arial;margin:0;padding:14px}
+*{box-sizing:border-box}
+body{background:radial-gradient(circle at top,#123,#071018 60%);color:#fff;font-family:Arial;margin:0;padding:14px;overflow-x:hidden}
 select,button{padding:13px;border-radius:12px;border:0;font-size:15px}
-select{width:100%;background:#12202e;color:#fff;margin:6px 0}
-button{background:#00b8c9;color:#fff;font-weight:bold;width:100%}
-.card{background:#0d1b28;padding:16px;border-radius:16px;margin:10px 0;border:1px solid #1d3448}
-#precio{font-size:34px;font-weight:bold}
-#senal{font-size:30px;font-weight:bold;text-align:center}
+select{width:100%;background:#12202e;color:#fff;margin:6px 0;border:1px solid #00e5c7}
+button{background:linear-gradient(90deg,#00b8c9,#7c4dff);color:#fff;font-weight:bold;width:100%}
+.card{background:rgba(13,27,40,.92);padding:16px;border-radius:16px;margin:10px 0;border:1px solid #1d5f6b;box-shadow:0 0 18px rgba(0,229,199,.25)}
+#precio{font-size:36px;font-weight:bold;text-shadow:0 0 14px #00e5c7}
+#senal{font-size:32px;font-weight:bold;text-align:center;animation:pulso 1s infinite alternate}
+@keyframes pulso{from{transform:scale(1);filter:brightness(1)}to{transform:scale(1.06);filter:brightness(1.5)}}
 canvas{width:100%;background:#0a1622;border-radius:12px}
 .tiempos{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
 .tiempos button{flex:1;background:#12202e;padding:11px 2px}
-.tiempos .activo{background:#00b8c9}
+.tiempos .activo{background:linear-gradient(90deg,#00e5c7,#00b8c9);color:#002}
+.escaneo{height:8px;border-radius:99px;background:#12202e;overflow:hidden;margin:10px 0}
+.escaneo div{height:100%;width:35%;border-radius:99px;background:linear-gradient(90deg,#00e5c7,#ffea00,#ff4081,#7c4dff);animation:escanear 1.2s infinite alternate ease-in-out}
+@keyframes escanear{from{transform:translateX(-60%)}to{transform:translateX(260%)}}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.indicador{background:#0d1b28;border-radius:15px;padding:12px;border:1px solid #234;position:relative;overflow:hidden}
+.indicador:before{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent,rgba(255,255,255,.14),transparent);animation:brillo 2s infinite}
+@keyframes brillo{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.indicador b{font-size:13px;color:#9be7ff}
+.valor{font-size:22px;font-weight:bold;margin:5px 0}
+.barra{height:9px;background:#1b2d3d;border-radius:99px;overflow:hidden}
+.barra div{height:100%;width:0%;border-radius:99px;transition:width .5s}
+.estadoInd{font-size:12px;margin-top:5px}
+.radar{width:74px;height:74px;border-radius:50%;margin:8px auto;border:2px solid #00e5c7;position:relative;background:radial-gradient(circle,transparent 30%,rgba(0,229,199,.15) 31%,transparent 32%,rgba(0,229,199,.15) 60%,transparent 61%);overflow:hidden}
+.radar:before{content:"";position:absolute;inset:0;background:conic-gradient(from 0deg,rgba(0,229,199,.85),transparent 70deg);animation:girar 1.4s linear infinite}
+@keyframes girar{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
 <h3>ALEX <span style="color:#00e5c7">AI</span> trade <span style="float:right;color:#00e5c7;font-size:13px">● Solo Deriv</span></h3>
 <select id="par"><option>Cargando mercados de Deriv...</option></select>
 <div class="tiempos">
-<button data-t="3">S3</button>
-<button data-t="5" class="activo">S5</button>
-<button data-t="15">S15</button>
-<button data-t="30">S30</button>
-<button data-t="60">M1</button>
-<button data-t="300">M5</button>
-<button data-t="900">M15</button>
+<button data-t="3">S3</button><button data-t="5" class="activo">S5</button>
+<button data-t="15">S15</button><button data-t="30">S30</button>
+<button data-t="60">M1</button><button data-t="300">M5</button><button data-t="900">M15</button>
 </div>
-<div class="card"><div id="precio">Cargando...</div><div id="estado">Conectando a Deriv...</div></div>
+
+<div class="card">
+<div class="radar"></div>
+<div id="analizando" style="text-align:center;color:#ffea00;font-weight:bold">Analizando...</div>
+<div class="escaneo"><div></div></div>
+<div id="precio">Cargando...</div>
+<div id="estado">Conectando a Deriv...</div>
+</div>
+
 <canvas id="grafico" width="700" height="300"></canvas>
-<div class="card"><div id="senal">ESPERA</div><div id="detalle">Juntando velas...</div></div>
+
+<div class="grid">
+<div class="indicador"><b>📈 TENDENCIA EMA 9/21</b><div class="valor" id="vTendencia">-</div><div class="barra"><div id="bTendencia" style="background:#00e676"></div></div><div class="estadoInd" id="eTendencia">Analizando...</div></div>
+<div class="indicador"><b>⚡ RSI 14</b><div class="valor" id="vRsi">-</div><div class="barra"><div id="bRsi" style="background:linear-gradient(90deg,#00e5ff,#ffea00,#ff4081)"></div></div><div class="estadoInd" id="eRsi">Analizando...</div></div>
+<div class="indicador"><b>🌊 ATR / VOLATILIDAD</b><div class="valor" id="vAtr">-</div><div class="barra"><div id="bAtr" style="background:#7c4dff"></div></div><div class="estadoInd" id="eAtr">Analizando...</div></div>
+<div class="indicador"><b>🧱 SOPORTE</b><div class="valor" id="vSoporte">-</div><div class="barra"><div id="bSoporte" style="background:#00e676"></div></div><div class="estadoInd" id="eSoporte">Analizando...</div></div>
+<div class="indicador"><b>🚧 RESISTENCIA</b><div class="valor" id="vResistencia">-</div><div class="barra"><div id="bResistencia" style="background:#ff5252"></div></div><div class="estadoInd" id="eResistencia">Analizando...</div></div>
+<div class="indicador"><b>🔥 FUERZA SEÑAL</b><div class="valor" id="vFuerza">-</div><div class="barra"><div id="bFuerza" style="background:linear-gradient(90deg,#ff5252,#ffea00,#00e676)"></div></div><div class="estadoInd" id="eFuerza">Analizando...</div></div>
+</div>
+
+<div class="card"><div id="senal">ESPERA</div><div id="detalle" style="text-align:center">Juntando velas...</div></div>
 <button onclick="analizar()">Refresh signal</button>
 
 <script>
 const sel=document.getElementById("par");
 let ticks=[],velas=[],ws=null,tiempo=5,simbolo="R_75",mercadosCargados=false;
-
+const $=id=>document.getElementById(id);
+function nombreTiempo(){return tiempo<60?"S"+tiempo:"M"+(tiempo/60)}
+function nombrePar(){return sel.options[sel.selectedIndex]?.textContent||simbolo}
+function textoAnalizando(){
+  $("analizando").textContent="🔎 Analizando "+nombrePar()+" en "+nombreTiempo()+"...";
+}
 function conectar(){
   if(ws){try{ws.close()}catch(e){}}
   ticks=[];velas=[];
-  document.getElementById("estado").textContent="Conectando a Deriv...";
-  // Conexion NUEVA de Deriv, publica, sin app_id viejo
+  $("estado").textContent="Conectando a Deriv...";textoAnalizando();
   ws=new WebSocket("wss://api.derivws.com/trading/v1/options/ws/public");
   ws.onopen=()=>{
-    document.getElementById("estado").textContent="🟢 Conectado a Deriv, pidiendo mercados...";
+    $("estado").textContent="🟢 Conectado a Deriv, pidiendo mercados...";
     if(!mercadosCargados)ws.send(JSON.stringify({active_symbols:"brief",req_id:1}));
     pedirTicks();
   };
@@ -55,18 +90,15 @@ function conectar(){
     const d=JSON.parse(e.data);
     if(d.msg_type==="active_symbols"&&d.active_symbols){
       mercadosCargados=true;
-      const lista=d.active_symbols
-        .map(s=>({
-          codigo:s.underlying_symbol||s.symbol,
-          nombre:s.underlying_symbol_name||s.display_name||s.underlying_symbol||s.symbol,
-          mercado:s.market||s.market_display_name||""
-        }))
-        .filter(s=>s.codigo);
-      // Primero los 24/7 tipo OTC: sintéticos/derived, luego el resto
+      const lista=d.active_symbols.map(s=>({
+        codigo:s.underlying_symbol||s.symbol,
+        nombre:s.underlying_symbol_name||s.display_name||s.underlying_symbol||s.symbol,
+        mercado:s.market||s.market_display_name||""
+      })).filter(s=>s.codigo);
       lista.sort((a,b)=>{
-        const a247=/synthetic|derived|volatility|boom|crash|step/i.test(a.mercado+" "+a.nombre)?0:1;
-        const b247=/synthetic|derived|volatility|boom|crash|step/i.test(b.mercado+" "+b.nombre)?0:1;
-        return a247-b247||a.nombre.localeCompare(b.nombre);
+        const x=/synthetic|derived/i.test(a.mercado)?0:1;
+        const y=/synthetic|derived/i.test(b.mercado)?0:1;
+        return x-y||a.nombre.localeCompare(b.nombre);
       });
       sel.innerHTML="";
       lista.forEach(s=>{
@@ -77,23 +109,18 @@ function conectar(){
       });
       if([...sel.options].some(o=>o.value===simbolo))sel.value=simbolo;
       else if(sel.options.length){simbolo=sel.options[0].value;sel.value=simbolo;pedirTicks()}
-      document.getElementById("estado").textContent="🟢 Deriv en vivo · "+lista.length+" mercados";
+      $("estado").textContent="🟢 Deriv en vivo · "+lista.length+" mercados";
+      textoAnalizando();
     }
-    if(d.history){
-      ticks=d.history.times.map((t,i)=>({t:+t,p:+d.history.prices[i]}));
-      actualizar();
-    }
+    if(d.history){ticks=d.history.times.map((t,i)=>({t:+t,p:+d.history.prices[i]}));actualizar()}
     if(d.tick){
       ticks.push({t:+d.tick.epoch,p:+d.tick.quote});
       if(ticks.length>8000)ticks=ticks.slice(-8000);
       actualizar();
     }
-    if(d.error)document.getElementById("estado").textContent="Deriv: "+d.error.message;
+    if(d.error)$("estado").textContent="Deriv: "+d.error.message;
   };
-  ws.onclose=()=>{
-    document.getElementById("estado").textContent="Reconectando a Deriv...";
-    setTimeout(conectar,2500);
-  };
+  ws.onclose=()=>{$("estado").textContent="Reconectando a Deriv...";setTimeout(conectar,2500)};
 }
 function pedirTicks(){
   if(ws&&ws.readyState===1){
@@ -101,13 +128,13 @@ function pedirTicks(){
     ws.send(JSON.stringify({forget_all:"ticks"}));
     ws.send(JSON.stringify({ticks_history:simbolo,style:"ticks",count:1000,end:"latest",subscribe:1}));
   }
+  textoAnalizando();
 }
 sel.onchange=()=>{simbolo=sel.value;pedirTicks()};
 document.querySelectorAll(".tiempos button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll(".tiempos button").forEach(x=>x.classList.remove("activo"));
-  b.classList.add("activo");tiempo=+b.dataset.t;actualizar();
+  b.classList.add("activo");tiempo=+b.dataset.t;textoAnalizando();actualizar();
 });
-
 function armarVelas(){
   const mapa=new Map();
   for(const x of ticks){
@@ -131,41 +158,59 @@ function atr(v,n=14){
   for(let i=v.length-n;i<v.length;i++)s+=Math.max(v[i].h-v[i].l,Math.abs(v[i].h-v[i-1].c),Math.abs(v[i].l-v[i-1].c));
   return s/n;
 }
+function poner(idV,idB,idE,valor,porcentaje,estado){
+  $(idV).textContent=valor;
+  $(idB).style.width=Math.max(3,Math.min(100,porcentaje))+"%";
+  $(idE).textContent=estado;
+}
 function analizar(){
-  armarVelas();
-  const nt=tiempo<60?"S"+tiempo:"M"+(tiempo/60);
+  armarVelas();textoAnalizando();
   if(velas.length<30){
-    document.getElementById("senal").textContent="ESPERA";
-    document.getElementById("detalle").textContent=`Sin velas suficientes en ${nt}: ${velas.length}/30. Espera o baja la temporalidad.`;
+    $("senal").textContent="ESPERA";$("senal").style.color="#ffd740";
+    $("detalle").textContent=`Juntando velas en ${nombreTiempo()}: ${velas.length}/30`;
     return;
   }
   const c=velas.map(v=>v.c),precio=c[c.length-1];
   const corta=media(c,9),larga=media(c,21),r=rsi(c),a=atr(velas);
   const soporte=Math.min(...velas.slice(-30).map(v=>v.l));
   const resistencia=Math.max(...velas.slice(-30).map(v=>v.h));
+  const rango=(resistencia-soporte)||1;
+  const pos=((precio-soporte)/rango)*100;
   let puntos=0;
   puntos+=corta>larga?1:-1;
   puntos+=precio>larga?1:-1;
   if(r>55&&r<70)puntos++; if(r<45&&r>30)puntos--;
   if(a>0&&precio-soporte<a)puntos++; if(a>0&&resistencia-precio<a)puntos--;
-  const s=document.getElementById("senal");
+
+  poner("vTendencia","bTendencia","eTendencia",
+    corta>larga?"ALCISTA 🟢":"BAJISTA 🔴",corta>larga?85:20,
+    `EMA9 ${corta.toFixed(4)} · EMA21 ${larga.toFixed(4)}`);
+  poner("vRsi","bRsi","eRsi",r.toFixed(1),r,
+    r>70?"Sobrecomprado ⚠️":r<30?"Sobrevendido ⚠️":r>55?"Fuerza compradora":r<45?"Fuerza vendedora":"Neutral");
+  poner("vAtr","bAtr","eAtr",a.toFixed(4),Math.min(100,(a/rango)*300),
+    a>rango/5?"Movimiento fuerte 🔥":"Movimiento normal");
+  poner("vSoporte","bSoporte","eSoporte",soporte.toFixed(4),100-pos,
+    precio-soporte<a?"Precio cerca del soporte 🟢":"Lejos del soporte");
+  poner("vResistencia","bResistencia","eResistencia",resistencia.toFixed(4),pos,
+    resistencia-precio<a?"Precio cerca de resistencia 🔴":"Lejos de resistencia");
+  poner("vFuerza","bFuerza","eFuerza",puntos+"/4",((puntos+4)/8)*100,
+    puntos>=3?"Señal de compra":puntos<=-3?"Señal de venta":"Sin confirmación");
+
+  const s=$("senal");
   if(puntos>=3){s.textContent="🟢 CALL / COMPRA";s.style.color="#00e676"}
   else if(puntos<=-3){s.textContent="🔴 PUT / VENTA";s.style.color="#ff5252"}
   else{s.textContent="🟡 ESPERA";s.style.color="#ffd740"}
-  document.getElementById("detalle").innerHTML=
-  `Fuente: Deriv en vivo<br>Mercado: ${sel.options[sel.selectedIndex]?.textContent||simbolo}<br>`+
-  `Temporalidad: ${nt}<br>Velas: ${velas.length}<br>RSI: ${r.toFixed(1)}<br>ATR: ${a.toFixed(4)}<br>`+
-  `Soporte: ${soporte.toFixed(4)}<br>Resistencia: ${resistencia.toFixed(4)}<br>Fuerza: ${puntos}/4`;
+  $("detalle").textContent=`${nombrePar()} · ${nombreTiempo()} · ${velas.length} velas analizadas`;
 }
 function actualizar(){
   if(!ticks.length)return;
   armarVelas();
-  document.getElementById("precio").textContent=ticks[ticks.length-1].p.toFixed(4);
-  document.getElementById("estado").textContent="🟢 Solo Deriv en vivo";
+  $("precio").textContent=ticks[ticks.length-1].p.toFixed(4);
+  $("estado").textContent="🟢 Solo Deriv en vivo";
   dibujar();analizar();
 }
 function dibujar(){
-  const cv=document.getElementById("grafico"),x=cv.getContext("2d");
+  const cv=$("grafico"),x=cv.getContext("2d");
   x.clearRect(0,0,700,300);
   const v=velas.slice(-50);if(!v.length)return;
   const max=Math.max(...v.map(a=>a.h)),min=Math.min(...v.map(a=>a.l));
@@ -173,6 +218,7 @@ function dibujar(){
   v.forEach((a,i)=>{
     const px=10+i*13;
     x.strokeStyle=x.fillStyle=a.c>=a.o?"#00e676":"#ff5252";
+    x.shadowColor=x.fillStyle;x.shadowBlur=8;
     x.beginPath();x.moveTo(px+4,y(a.h));x.lineTo(px+4,y(a.l));x.stroke();
     x.fillRect(px,y(Math.max(a.o,a.c)),8,Math.max(2,Math.abs(y(a.o)-y(a.c))));
   });
