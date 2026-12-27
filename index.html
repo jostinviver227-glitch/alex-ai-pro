@@ -65,7 +65,7 @@ border-bottom:1px solid #24302c;cursor:pointer}
 <div class="level"><span>◉ Level <b>"ALEX-6 Astra"</b><br>
 <small>6 checks · real quotes · market</small></span><b>Upgrade</b></div>
 <div class="card">
-<select id="pair"><option>Cargando mercados...</option></select>
+<select id="pair"><option>Cargando pares OTC...</option></select>
 <div class="pills" id="pills"></div>
 <div id="signal">
 <div class="circle" id="icon">◈</div>
@@ -81,7 +81,7 @@ border-bottom:1px solid #24302c;cursor:pointer}
 </div>
 <div class="card"><canvas id="chart" width="760" height="300"></canvas>
 <div class="center" id="chartinfo">Gráfico según tu tiempo</div></div>
-<div class="card"><b>Mercados · acertividad según tu tiempo</b>
+<div class="card"><b>Todos los pares OTC · acertividad según tu tiempo</b>
 <div class="center" id="accinfo">Calculando...</div><div id="list"></div></div>
 <div class="nav"><span>▦ Today</span><b>◈ Signals</b><span>◉ Profile</span></div>
 </div>
@@ -108,18 +108,20 @@ function send(o){return new Promise(r=>{o.req_id=++reqId;pending[o.req_id]=r;
 async function loadPairs(){
   const d=await send({active_symbols:"brief"});
   let list=d.active_symbols||[];
-  ALL=list.map(s=>({sym:s.underlying_symbol||s.symbol,
-    name:s.underlying_symbol_name||s.display_name||s.symbol,
+  ALL=list.map(s=>{
+    const base=s.underlying_symbol_name||s.display_name||s.symbol;
+    return {sym:s.underlying_symbol||s.symbol,
+    name:base.includes("OTC")?base:base+" OTC",
     mkt:(s.market||s.underlying_market||"").toLowerCase(),
-    open:s.exchange_is_open}))
-    .filter(s=>["forex","cryptocurrency","commodities"].includes(s.mkt)
+    open:s.exchange_is_open};})
+    .filter(s=>["forex","cryptocurrency","commodities","indices"].includes(s.mkt)
       ||s.sym.startsWith("frx")||s.sym.startsWith("cry"));
-  ALL.sort((a,b)=>(b.open||0)-(a.open||0));
+  ALL.sort((a,b)=>a.name.localeCompare(b.name));
   sel.innerHTML="";
   ALL.forEach(s=>{const o=document.createElement("option");
     o.value=s.sym;o.textContent=(s.open==1?"● ":"○ ")+s.name;
     sel.appendChild(o);});
-  document.getElementById("live").textContent=`● ${ALL.length} mercados`;
+  document.getElementById("live").textContent=`● ${ALL.length} pares OTC`;
   loadAccuracy();
 }
 connect();
@@ -168,19 +170,17 @@ async function loadAccuracy(){
   if(!ALL.length)return;
   const list=document.getElementById("list"),info=document.getElementById("accinfo");
   ACC={};const results=[];
-  const abiertos=ALL.filter(s=>s.open==1);
-  const revisar=abiertos.length?abiertos:ALL;
-  for(let i=0;i<revisar.length;i++){
-    info.textContent=`Calculando ${TFSEL}: ${revisar[i].name} (${i+1}/${revisar.length})`;
-    try{const candles=await getCandles(revisar[i].sym,TFSEL);
+  for(let i=0;i<ALL.length;i++){
+    info.textContent=`Calculando ${TFSEL}: ${ALL[i].name} (${i+1}/${ALL.length})`;
+    try{const candles=await getCandles(ALL[i].sym,TFSEL);
       if(candles.length>60){const a=analyze(candles);
-        ACC[revisar[i].sym]=a.acc;results.push({...revisar[i],acc:a.acc});}}catch(e){}
+        ACC[ALL[i].sym]=a.acc;results.push({...ALL[i],acc:a.acc});}}catch(e){}
   }
   results.sort((x,y)=>y.acc-x.acc);
-  info.textContent=`Acertividad en ${TFSEL} · mercados abiertos · toca uno`;
+  info.textContent=`Acertividad en ${TFSEL} · ● abierto ○ cerrado · toca uno`;
   list.innerHTML=results.map(r=>
     `<div class="row" onclick="sel.value='${r.sym}';go()">
-     <span>● ${r.name}</span>
+     <span>${r.open==1?"●":"○"} ${r.name}</span>
      <b style="color:${r.acc>=55?"#2ee6a8":r.acc>=50?"#f5c542":"#ff7a5c"}">
      ${r.acc}%</b></div>`).join("");
   [...sel.options].forEach(o=>{const s=ALL.find(x=>x.sym==o.value);
@@ -225,7 +225,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let timer;
 async function go(){
   clearInterval(timer);
-  const name=ALL.find(s=>s.sym==sel.value).name;
+  const par=ALL.find(s=>s.sym==sel.value),name=par.name;
   const box=document.getElementById("signal"),sig=document.getElementById("sig"),
   sub=document.getElementById("sub"),icon=document.getElementById("icon"),
   chips=document.getElementById("chips"),open=document.getElementById("open");
@@ -233,10 +233,10 @@ async function go(){
   sig.textContent="...";icon.innerHTML='<span class="spin">◌</span>';
   const candles=await getCandles(sel.value,TFSEL);
   if(candles.length<60){
-    sub.textContent="Mercado cerrado o sin velas en "+TFSEL;
+    sub.textContent="Sin velas suficientes en "+TFSEL;
     sig.textContent="READY";icon.textContent="◈";return;}
   document.getElementById("chartinfo").textContent=
-    `${name} · ${TFSEL} · ${candles.length} velas reales`;
+    `${name} · ${TFSEL} · ${candles.length} velas · ${par.open==1?"abierto":"cerrado"}`;
   for(let i=0;i<steps.length;i++){
     sub.innerHTML=`Decoding at level ALEX-6 Astra<br><b>${steps[i]}</b>`;
     open.textContent=`ALEX-6 Astra is analyzing · ${i+1} of 8 ...`;
