@@ -11,20 +11,23 @@ body{background:radial-gradient(circle at top,#123,#071018 60%);color:#fff;font-
 select,button{padding:13px;border-radius:12px;border:0;font-size:15px}
 select{width:100%;background:#12202e;color:#fff;margin:6px 0;border:1px solid #00e5c7}
 button{background:linear-gradient(90deg,#00b8c9,#7c4dff);color:#fff;font-weight:bold;width:100%}
+#btnAnalizar{font-size:19px;padding:17px;margin:8px 0;background:linear-gradient(90deg,#00e676,#00b8c9,#7c4dff,#ff4081);animation:pulso 1s infinite alternate}
 .card{background:rgba(13,27,40,.92);padding:16px;border-radius:16px;margin:10px 0;border:1px solid #1d5f6b;box-shadow:0 0 18px rgba(0,229,199,.25)}
 #precio{font-size:36px;font-weight:bold;text-shadow:0 0 14px #00e5c7}
 #senal{font-size:32px;font-weight:bold;text-align:center;animation:pulso 1s infinite alternate}
-@keyframes pulso{from{transform:scale(1)}to{transform:scale(1.06);filter:brightness(1.5)}}
+@keyframes pulso{from{transform:scale(1)}to{transform:scale(1.04);filter:brightness(1.4)}}
 canvas{width:100%;background:#0a1622;border-radius:12px}
 .tiempos{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
 .tiempos button{flex:1;background:#12202e;padding:11px 2px}
 .tiempos .activo{background:linear-gradient(90deg,#00e5c7,#00b8c9);color:#002}
 .escaneo{height:8px;border-radius:99px;background:#12202e;overflow:hidden;margin:10px 0}
-.escaneo div{height:100%;width:35%;border-radius:99px;background:linear-gradient(90deg,#00e5c7,#ffea00,#ff4081,#7c4dff);animation:escanear 1.2s infinite alternate ease-in-out}
+.escaneo div{height:100%;width:35%;border-radius:99px;background:linear-gradient(90deg,#00e5c7,#ffea00,#ff4081,#7c4dff)}
+.analizandoOn .escaneo div{animation:escanear 1.2s infinite alternate ease-in-out}
 @keyframes escanear{from{transform:translateX(-60%)}to{transform:translateX(260%)}}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .indicador{background:#0d1b28;border-radius:15px;padding:12px;border:1px solid #234;position:relative;overflow:hidden}
-.indicador:before{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent,rgba(255,255,255,.14),transparent);animation:brillo 2s infinite}
+.indicador:before{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent,rgba(255,255,255,.14),transparent)}
+.analizandoOn .indicador:before{animation:brillo 2s infinite}
 @keyframes brillo{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 .indicador b{font-size:13px;color:#9be7ff}
 .valor{font-size:21px;font-weight:bold;margin:5px 0}
@@ -32,7 +35,8 @@ canvas{width:100%;background:#0a1622;border-radius:12px}
 .barra div{height:100%;width:0%;border-radius:99px;transition:width .5s}
 .estadoInd{font-size:12px;margin-top:5px}
 .radar{width:74px;height:74px;border-radius:50%;margin:8px auto;border:2px solid #00e5c7;position:relative;overflow:hidden;background:radial-gradient(circle,transparent 30%,rgba(0,229,199,.15) 31%,transparent 32%,rgba(0,229,199,.15) 60%,transparent 61%)}
-.radar:before{content:"";position:absolute;inset:0;background:conic-gradient(from 0deg,rgba(0,229,199,.85),transparent 70deg);animation:girar 1.4s linear infinite}
+.radar:before{content:"";position:absolute;inset:0;background:conic-gradient(from 0deg,rgba(0,229,199,.85),transparent 70deg);opacity:.25}
+.analizandoOn .radar:before{opacity:1;animation:girar 1.4s linear infinite}
 @keyframes girar{to{transform:rotate(360deg)}}
 </style>
 </head>
@@ -44,32 +48,49 @@ canvas{width:100%;background:#0a1622;border-radius:12px}
 <button data-t="15">S15</button><button data-t="30">S30</button>
 <button data-t="60">M1</button><button data-t="300">M5</button><button data-t="900">M15</button>
 </div>
+<button id="btnAnalizar" onclick="empezarAnalisis()">🔎 ANALIZAR PAR</button>
 <div class="card">
 <div class="radar"></div>
-<div id="analizando" style="text-align:center;color:#ffea00;font-weight:bold">Analizando...</div>
+<div id="analizando" style="text-align:center;color:#ffea00;font-weight:bold">Elige par y temporalidad, luego toca ANALIZAR PAR</div>
 <div class="escaneo"><div></div></div>
 <div id="precio">Cargando...</div>
 <div id="estado">Conectando a Deriv...</div>
 </div>
 <canvas id="grafico" width="700" height="300"></canvas>
 <div class="grid">
-<div class="indicador"><b>📈 TENDENCIA EMA 9/21</b><div class="valor" id="vTendencia">-</div><div class="barra"><div id="bTendencia" style="background:#00e676"></div></div><div class="estadoInd" id="eTendencia">Analizando...</div></div>
-<div class="indicador"><b>⚡ RSI 14</b><div class="valor" id="vRsi">-</div><div class="barra"><div id="bRsi" style="background:linear-gradient(90deg,#00e5ff,#ffea00,#ff4081)"></div></div><div class="estadoInd" id="eRsi">Analizando...</div></div>
-<div class="indicador"><b>🌊 ATR / VOLATILIDAD</b><div class="valor" id="vAtr">-</div><div class="barra"><div id="bAtr" style="background:#7c4dff"></div></div><div class="estadoInd" id="eAtr">Analizando...</div></div>
-<div class="indicador"><b>🧱 SOPORTE</b><div class="valor" id="vSoporte">-</div><div class="barra"><div id="bSoporte" style="background:#00e676"></div></div><div class="estadoInd" id="eSoporte">Analizando...</div></div>
-<div class="indicador"><b>🚧 RESISTENCIA</b><div class="valor" id="vResistencia">-</div><div class="barra"><div id="bResistencia" style="background:#ff5252"></div></div><div class="estadoInd" id="eResistencia">Analizando...</div></div>
-<div class="indicador"><b>🔥 FUERZA SEÑAL</b><div class="valor" id="vFuerza">-</div><div class="barra"><div id="bFuerza" style="background:linear-gradient(90deg,#ff5252,#ffea00,#00e676)"></div></div><div class="estadoInd" id="eFuerza">Analizando...</div></div>
+<div class="indicador"><b>📈 TENDENCIA EMA 9/21</b><div class="valor" id="vTendencia">-</div><div class="barra"><div id="bTendencia" style="background:#00e676"></div></div><div class="estadoInd" id="eTendencia">Esperando análisis...</div></div>
+<div class="indicador"><b>⚡ RSI 14</b><div class="valor" id="vRsi">-</div><div class="barra"><div id="bRsi" style="background:linear-gradient(90deg,#00e5ff,#ffea00,#ff4081)"></div></div><div class="estadoInd" id="eRsi">Esperando análisis...</div></div>
+<div class="indicador"><b>🌊 ATR / VOLATILIDAD</b><div class="valor" id="vAtr">-</div><div class="barra"><div id="bAtr" style="background:#7c4dff"></div></div><div class="estadoInd" id="eAtr">Esperando análisis...</div></div>
+<div class="indicador"><b>🧱 SOPORTE</b><div class="valor" id="vSoporte">-</div><div class="barra"><div id="bSoporte" style="background:#00e676"></div></div><div class="estadoInd" id="eSoporte">Esperando análisis...</div></div>
+<div class="indicador"><b>🚧 RESISTENCIA</b><div class="valor" id="vResistencia">-</div><div class="barra"><div id="bResistencia" style="background:#ff5252"></div></div><div class="estadoInd" id="eResistencia">Esperando análisis...</div></div>
+<div class="indicador"><b>🔥 FUERZA SEÑAL</b><div class="valor" id="vFuerza">-</div><div class="barra"><div id="bFuerza" style="background:linear-gradient(90deg,#ff5252,#ffea00,#00e676)"></div></div><div class="estadoInd" id="eFuerza">Esperando análisis...</div></div>
 </div>
-<div class="card"><div id="senal">ESPERA</div><div id="detalle" style="text-align:center">Juntando velas...</div></div>
-<button onclick="analizar()">Refresh signal</button>
+<div class="card"><div id="senal">ESPERA</div><div id="detalle" style="text-align:center">Toca ANALIZAR PAR para empezar</div></div>
 
 <script>
 const sel=document.getElementById("par"),$=id=>document.getElementById(id);
-let ticks=[],velas=[],ws=null,tiempo=5,simbolo=null,req=10;
+let ticks=[],velas=[],ws=null,tiempo=5,simbolo=null,req=10,analizando=false;
 const nt=()=>tiempo<60?"S"+tiempo:"M"+(tiempo/60);
 const nombrePar=()=>sel.options[sel.selectedIndex]?.textContent||"mercado OTC";
-function texto(){$("analizando").textContent="🔎 Analizando "+nombrePar()+" en "+nt()+"..."}
-
+function texto(){
+  $("analizando").textContent=analizando
+    ?"🔎 Analizando "+nombrePar()+" en "+nt()+"..."
+    :"Elige par y temporalidad, luego toca ANALIZAR PAR";
+}
+function empezarAnalisis(){
+  analizando=true;
+  document.body.classList.add("analizandoOn");
+  $("btnAnalizar").textContent="🔎 ANALIZANDO "+nombrePar()+" · "+nt();
+  texto();actualizar();
+}
+function pararAnalisis(){
+  analizando=false;
+  document.body.classList.remove("analizandoOn");
+  $("btnAnalizar").textContent="🔎 ANALIZAR PAR";
+  $("senal").textContent="ESPERA";$("senal").style.color="#ffd740";
+  $("detalle").textContent="Toca ANALIZAR PAR para empezar";
+  texto();
+}
 function conectar(){
   if(ws){try{ws.close()}catch(e){}}
   ticks=[];velas=[];simbolo=null;
@@ -82,7 +103,6 @@ function conectar(){
   ws.onmessage=e=>{
     const d=JSON.parse(e.data);
     if(d.msg_type==="active_symbols"&&d.active_symbols){
-      // SOLO 24/7 tipo OTC: sintéticos/derived de Deriv
       const lista=d.active_symbols.map(s=>({
         codigo:s.underlying_symbol||s.symbol,
         nombre:s.underlying_symbol_name||s.display_name||s.underlying_symbol,
@@ -105,7 +125,6 @@ function conectar(){
       actualizar();
     }
     if(d.tick){
-      // Ignora ticks de otro par si cambiaste rápido
       if(simbolo&&d.tick.symbol&&d.tick.symbol!==simbolo)return;
       ticks.push({t:+d.tick.epoch,p:+d.tick.quote});
       if(ticks.length>8000)ticks=ticks.slice(-8000);
@@ -123,18 +142,19 @@ function pedirTicks(){
   if(!simbolo||!ws||ws.readyState!==1)return;
   ticks=[];velas=[];
   $("precio").textContent="Cargando...";
-  // Historial para velas + ticks en vivo, ya con el código exacto de Deriv
   ws.send(JSON.stringify({ticks_history:simbolo,style:"ticks",count:1000,end:"latest",req_id:++req}));
   ws.send(JSON.stringify({ticks:simbolo,subscribe:1,req_id:++req}));
 }
 sel.onchange=()=>{
+  pararAnalisis();
   if(ws&&ws.readyState===1)ws.send(JSON.stringify({forget_all:"ticks",req_id:++req}));
   simbolo=sel.value;
   setTimeout(pedirTicks,300);
 };
 document.querySelectorAll(".tiempos button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll(".tiempos button").forEach(x=>x.classList.remove("activo"));
-  b.classList.add("activo");tiempo=+b.dataset.t;texto();actualizar();
+  b.classList.add("activo");tiempo=+b.dataset.t;
+  pararAnalisis();actualizar();
 });
 function armarVelas(){
   const mapa=new Map();
@@ -165,12 +185,11 @@ function poner(v,b,e,valor,pct,estado){
   $(e).textContent=estado;
 }
 function analizar(){
+  if(!analizando)return;
   armarVelas();texto();
   if(velas.length<30){
     $("senal").textContent="ESPERA";$("senal").style.color="#ffd740";
-    $("detalle").textContent=ticks.length
-      ?`Juntando velas en ${nt()}: ${velas.length}/30`
-      :"Esperando precio de Deriv...";
+    $("detalle").textContent=ticks.length?`Juntando velas en ${nt()}: ${velas.length}/30`:"Esperando precio de Deriv...";
     return;
   }
   const c=velas.map(v=>v.c),precio=c[c.length-1];
@@ -200,7 +219,8 @@ function actualizar(){
   armarVelas();
   $("precio").textContent=ticks[ticks.length-1].p.toFixed(4);
   $("estado").textContent="🟢 Solo OTC 24/7 Deriv en vivo";
-  dibujar();analizar();
+  dibujar();
+  if(analizando)analizar();
 }
 function dibujar(){
   const cv=$("grafico"),x=cv.getContext("2d");
