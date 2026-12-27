@@ -7,38 +7,36 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 body{background:#071018;color:#fff;font-family:Arial;margin:0;padding:14px}
-select,button{width:100%;padding:14px;border-radius:12px;border:0;font-size:16px;margin:6px 0}
-select{background:#12202e;color:#fff}
-button{background:#00b8c9;color:#fff;font-weight:bold}
+select,button{padding:13px;border-radius:12px;border:0;font-size:15px}
+select{width:100%;background:#12202e;color:#fff;margin:6px 0}
+button{background:#00b8c9;color:#fff;font-weight:bold;width:100%}
 .card{background:#0d1b28;padding:16px;border-radius:16px;margin:10px 0;border:1px solid #1d3448}
 #precio{font-size:34px;font-weight:bold}
 #senal{font-size:30px;font-weight:bold;text-align:center}
 canvas{width:100%;background:#0a1622;border-radius:12px}
-.tiempos{display:flex;gap:6px}.tiempos button{background:#12202e}.tiempos .activo{background:#00b8c9}
+.tiempos{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
+.tiempos button{flex:1;background:#12202e;padding:11px 2px}
+.tiempos .activo{background:#00b8c9}
 </style>
 </head>
 <body>
 <h3>ALEX <span style="color:#00e5c7">AI</span> trade <span style="float:right;color:#00e5c7;font-size:13px">● Solo Deriv</span></h3>
-
 <select id="par"></select>
 <div class="tiempos">
-<button data-g="60" class="activo">M1</button>
-<button data-g="300">M5</button>
-<button data-g="900">M15</button>
-<button data-g="1800">M30</button>
-<button data-g="3600">H1</button>
+<button data-t="3">S3</button>
+<button data-t="5" class="activo">S5</button>
+<button data-t="15">S15</button>
+<button data-t="30">S30</button>
+<button data-t="60">M1</button>
+<button data-t="300">M5</button>
+<button data-t="900">M15</button>
 </div>
-
-<div class="card">
-<div id="precio">Cargando...</div>
-<div id="estado">Conectando solo a Deriv...</div>
-</div>
+<div class="card"><div id="precio">Cargando...</div><div id="estado">Conectando solo a Deriv...</div></div>
 <canvas id="grafico" width="700" height="300"></canvas>
-<div class="card"><div id="senal">ESPERA</div><div id="detalle"></div></div>
+<div class="card"><div id="senal">ESPERA</div><div id="detalle">Juntando velas...</div></div>
 <button onclick="analizar()">Refresh signal</button>
 
 <script>
-// SOLO DERIV. Sin Binance, sin OTC falso.
 const SIMBOLOS=[
 ["R_10","Volatility 10"],["R_25","Volatility 25"],["R_50","Volatility 50"],["R_75","Volatility 75"],["R_100","Volatility 100"],
 ["1HZ10V","Volatility 10 (1s)"],["1HZ25V","Volatility 25 (1s)"],["1HZ50V","Volatility 50 (1s)"],["1HZ75V","Volatility 75 (1s)"],["1HZ100V","Volatility 100 (1s)"],
@@ -52,42 +50,80 @@ const sel=document.getElementById("par");
 SIMBOLOS.forEach(x=>{let o=document.createElement("option");o.value=x[0];o.textContent=x[1];sel.appendChild(o)});
 sel.value="R_75";
 
-let velas=[],ws,granularidad=60;
+let ticks=[],velas=[],ws=null,tiempo=5,conexion=0;
+
 function conectar(){
-  if(ws)ws.close();
-  velas=[];
+  const miConexion=++conexion;
+  if(ws){try{ws.close()}catch(e){}}
+  ticks=[];velas=[];
   document.getElementById("estado").textContent="Conectando solo a Deriv...";
+  document.getElementById("precio").textContent="Cargando...";
   ws=new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=1089");
-  ws.onopen=()=>ws.send(JSON.stringify({
-    ticks_history:sel.value,style:"candles",
-    granularity:granularidad,count:100,end:"latest",subscribe:1
-  }));
+  ws.onopen=()=>{
+    if(miConexion!==conexion)return;
+    // Historial de ticks + ticks en vivo. Con esto armamos S3,S5,S15,S30,M1...
+    ws.send(JSON.stringify({ticks_history:sel.value,style:"ticks",count:5000,end:"latest",subscribe:1}));
+  };
   ws.onmessage=e=>{
+    if(miConexion!==conexion)return;
     const d=JSON.parse(e.data);
-    if(d.candles){velas=d.candles.map(c=>({o:+c.open,h:+c.high,l:+c.low,c:+c.close}));actualizar()}
-    if(d.ohlc){
-      const c={o:+d.ohlc.open,h:+d.ohlc.high,l:+d.ohlc.low,c:+d.ohlc.close};
-      if(velas.length&&velas[velas.length-1].o===c.o)velas[velas.length-1]=c;
-      else velas.push(c);
-      if(velas.length>100)velas.shift();
+    if(d.history){
+      ticks=d.history.times.map((t,i)=>({t:+t,p:+d.history.prices[i]}));
+      actualizar();
+    }
+    if(d.tick){
+      ticks.push({t:+d.tick.epoch,p:+d.tick.quote});
+      if(ticks.length>8000)ticks=ticks.slice(-8000);
       actualizar();
     }
     if(d.error)document.getElementById("estado").textContent="Deriv: "+d.error.message;
   };
-  ws.onclose=()=>document.getElementById("estado").textContent="Desconectado de Deriv";
+  ws.onclose=()=>{
+    if(miConexion!==conexion)return;
+    document.getElementById("estado").textContent="Reconectando a Deriv...";
+    setTimeout(()=>{if(miConexion===conexion)conectar()},2000);
+  };
 }
 sel.onchange=conectar;
 document.querySelectorAll(".tiempos button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll(".tiempos button").forEach(x=>x.classList.remove("activo"));
-  b.classList.add("activo");granularidad=+b.dataset.g;conectar();
+  b.classList.add("activo");
+  tiempo=+b.dataset.t;
+  actualizar(); // No reconecta: rearma las velas y reanaliza en ese tiempo
 });
 
+function armarVelas(){
+  const mapa=new Map();
+  for(const x of ticks){
+    const inicio=Math.floor(x.t/tiempo)*tiempo;
+    if(!mapa.has(inicio))mapa.set(inicio,{o:x.p,h:x.p,l:x.p,c:x.p});
+    const v=mapa.get(inicio);
+    v.h=Math.max(v.h,x.p);v.l=Math.min(v.l,x.p);v.c=x.p;
+  }
+  velas=[...mapa.values()].slice(-100);
+}
 function media(a,n){return a.slice(-n).reduce((x,y)=>x+y,0)/Math.min(n,a.length)}
-function rsi(c,n=14){let g=0,p=0;for(let i=c.length-n;i<c.length;i++){let d=c[i]-c[i-1];d>0?g+=d:p-=d}return p===0?100:100-(100/(1+g/p))}
-function atr(v,n=14){let s=0;for(let i=v.length-n;i<v.length;i++)s+=Math.max(v[i].h-v[i].l,Math.abs(v[i].h-v[i-1].c),Math.abs(v[i].l-v[i-1].c));return s/n}
-
+function rsi(c,n=14){
+  if(c.length<=n)return 50;
+  let g=0,p=0;
+  for(let i=c.length-n;i<c.length;i++){let d=c[i]-c[i-1];d>0?g+=d:p-=d}
+  return p===0?100:100-(100/(1+g/p));
+}
+function atr(v,n=14){
+  if(v.length<=n)return 0;
+  let s=0;
+  for(let i=v.length-n;i<v.length;i++)s+=Math.max(v[i].h-v[i].l,Math.abs(v[i].h-v[i-1].c),Math.abs(v[i].l-v[i-1].c));
+  return s/n;
+}
 function analizar(){
-  if(velas.length<30)return;
+  armarVelas();
+  const nombreTiempo=tiempo<60?"S"+tiempo:"M"+(tiempo/60);
+  if(velas.length<30){
+    document.getElementById("senal").textContent="ESPERA";
+    document.getElementById("detalle").textContent=
+      `Sin velas suficientes en ${nombreTiempo}: ${velas.length}/30. Espera unos segundos.`;
+    return;
+  }
   const c=velas.map(v=>v.c),precio=c[c.length-1];
   const corta=media(c,9),larga=media(c,21),r=rsi(c),a=atr(velas);
   const soporte=Math.min(...velas.slice(-30).map(v=>v.l));
@@ -96,28 +132,36 @@ function analizar(){
   puntos+=corta>larga?1:-1;
   puntos+=precio>larga?1:-1;
   if(r>55&&r<70)puntos++; if(r<45&&r>30)puntos--;
-  if(precio-soporte<a)puntos++; if(resistencia-precio<a)puntos--;
+  if(a>0&&precio-soporte<a)puntos++; if(a>0&&resistencia-precio<a)puntos--;
   const s=document.getElementById("senal");
   if(puntos>=3){s.textContent="🟢 CALL / COMPRA";s.style.color="#00e676"}
   else if(puntos<=-3){s.textContent="🔴 PUT / VENTA";s.style.color="#ff5252"}
   else{s.textContent="🟡 ESPERA";s.style.color="#ffd740"}
   document.getElementById("detalle").innerHTML=
-  `Fuente: Deriv en vivo<br>RSI: ${r.toFixed(1)}<br>ATR: ${a.toFixed(4)}<br>Soporte: ${soporte.toFixed(4)}<br>Resistencia: ${resistencia.toFixed(4)}<br>Fuerza: ${puntos}/4`;
+  `Fuente: Deriv en vivo<br>Temporalidad: ${nombreTiempo}<br>Velas analizadas: ${velas.length}<br>`+
+  `RSI: ${r.toFixed(1)}<br>ATR: ${a.toFixed(4)}<br>Soporte: ${soporte.toFixed(4)}<br>`+
+  `Resistencia: ${resistencia.toFixed(4)}<br>Fuerza: ${puntos}/4`;
 }
 function actualizar(){
-  if(!velas.length)return;
-  document.getElementById("precio").textContent=velas[velas.length-1].c.toFixed(4);
+  if(!ticks.length)return;
+  armarVelas();
+  document.getElementById("precio").textContent=ticks[ticks.length-1].p.toFixed(4);
   document.getElementById("estado").textContent="🟢 Solo Deriv en vivo";
   dibujar();analizar();
 }
 function dibujar(){
   const cv=document.getElementById("grafico"),x=cv.getContext("2d");
   x.clearRect(0,0,700,300);
-  const v=velas.slice(-50),max=Math.max(...v.map(a=>a.h)),min=Math.min(...v.map(a=>a.l));
+  const v=velas.slice(-50);
+  if(!v.length)return;
+  const max=Math.max(...v.map(a=>a.h)),min=Math.min(...v.map(a=>a.l));
   const y=p=>280-((p-min)/(max-min||1))*260;
-  v.forEach((a,i)=>{const px=10+i*13;x.strokeStyle=x.fillStyle=a.c>=a.o?"#00e676":"#ff5252";
+  v.forEach((a,i)=>{
+    const px=10+i*13;
+    x.strokeStyle=x.fillStyle=a.c>=a.o?"#00e676":"#ff5252";
     x.beginPath();x.moveTo(px+4,y(a.h));x.lineTo(px+4,y(a.l));x.stroke();
-    x.fillRect(px,y(Math.max(a.o,a.c)),8,Math.max(2,Math.abs(y(a.o)-y(a.c))))});
+    x.fillRect(px,y(Math.max(a.o,a.c)),8,Math.max(2,Math.abs(y(a.o)-y(a.c))));
+  });
 }
 conectar();
 </script>
