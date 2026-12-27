@@ -18,8 +18,7 @@ background:#0e1412;color:#fff;font-size:17px;font-weight:bold}
 border:1px solid #2a3833;color:#9fb3ab;font-weight:bold;cursor:pointer}
 .pill.on{background:#2ee6a8;color:#04241a;border-color:#2ee6a8}
 #signal{border-radius:20px;padding:20px;position:relative;overflow:hidden;
-background:linear-gradient(135deg,#0d2b22,#071a15);border:1px solid #2ee6a866;
-transition:all .5s}
+background:linear-gradient(135deg,#0d2b22,#071a15);border:1px solid #2ee6a866;transition:all .5s}
 #signal.sell{background:linear-gradient(135deg,#33110b,#1c0805);border-color:#ff5a3c88}
 #signal::after{content:"";position:absolute;inset:0;
 background:radial-gradient(circle at 20% 40%,#ffffff22,transparent 45%);
@@ -66,7 +65,7 @@ border-bottom:1px solid #24302c;cursor:pointer}
 <div class="level"><span>◉ Level <b>"ALEX-6 Astra"</b><br>
 <small>6 checks · real quotes · market</small></span><b>Upgrade</b></div>
 <div class="card">
-<select id="pair"><option>Cargando divisas...</option></select>
+<select id="pair"><option>Cargando mercados...</option></select>
 <div class="pills" id="pills"></div>
 <div id="signal">
 <div class="circle" id="icon">◈</div>
@@ -82,13 +81,13 @@ border-bottom:1px solid #24302c;cursor:pointer}
 </div>
 <div class="card"><canvas id="chart" width="760" height="300"></canvas>
 <div class="center" id="chartinfo">Gráfico según tu tiempo</div></div>
-<div class="card"><b>Divisas · acertividad según tu tiempo</b>
+<div class="card"><b>Mercados · acertividad según tu tiempo</b>
 <div class="center" id="accinfo">Calculando...</div><div id="list"></div></div>
 <div class="nav"><span>▦ Today</span><b>◈ Signals</b><span>◉ Profile</span></div>
 </div>
 <script>
 const sel=document.getElementById("pair");
-let ws,reqId=0,ALL=[],ACC={},TFSEL="S5";const pending={};
+let ws,reqId=0,ALL=[],ACC={},TFSEL="M1";const pending={};
 const TFS=["S3","S5","S15","S30","M1","M5","M15"];
 const TF={S3:3,S5:5,S15:15,S30:30,M1:60,M5:300,M15:900};
 const pills=document.getElementById("pills");
@@ -111,12 +110,16 @@ async function loadPairs(){
   let list=d.active_symbols||[];
   ALL=list.map(s=>({sym:s.underlying_symbol||s.symbol,
     name:s.underlying_symbol_name||s.display_name||s.symbol,
-    mkt:(s.market||s.underlying_market||"").toLowerCase()}))
-    .filter(s=>s.mkt=="forex"||s.sym.startsWith("frx"));
+    mkt:(s.market||s.underlying_market||"").toLowerCase(),
+    open:s.exchange_is_open}))
+    .filter(s=>["forex","cryptocurrency","commodities"].includes(s.mkt)
+      ||s.sym.startsWith("frx")||s.sym.startsWith("cry"));
+  ALL.sort((a,b)=>(b.open||0)-(a.open||0));
   sel.innerHTML="";
   ALL.forEach(s=>{const o=document.createElement("option");
-    o.value=s.sym;o.textContent=s.name;sel.appendChild(o);});
-  document.getElementById("live").textContent=`● ${ALL.length} divisas en vivo`;
+    o.value=s.sym;o.textContent=(s.open==1?"● ":"○ ")+s.name;
+    sel.appendChild(o);});
+  document.getElementById("live").textContent=`● ${ALL.length} mercados`;
   loadAccuracy();
 }
 connect();
@@ -128,24 +131,24 @@ async function getCandles(symbol,tf){
     return (d.candles||[]).map(c=>({o:+c.open,h:+c.high,l:+c.low,c:+c.close}));
   }
   const d=await send({ticks_history:symbol,style:"ticks",
-    count:Math.min(sec*400,5000),end:"latest"});
+    count:5000,end:"latest"});
   if(!d.history)return[];
   const b={};
   d.history.times.forEach((t,i)=>{const k=Math.floor(t/sec)*sec,p=d.history.prices[i];
     if(!b[k])b[k]={o:p,h:p,l:p,c:p};
     b[k].h=Math.max(b[k].h,p);b[k].l=Math.min(b[k].l,p);b[k].c=p;});
-  return Object.keys(b).sort().map(k=>b[k]);
+  return Object.keys(b).sort((x,y)=>x-y).map(k=>b[k]);
 }
 function emaArr(v,n){const k=2/(n+1),out=[];let e=v[0];
   v.forEach(x=>{e=x*k+e*(1-k);out.push(e);});return out;}
 function votesAt(c,E,i){
   const p=c[i];let g=0,l=0;
-  for(let j=i-13;j<=i;j++){const d=c[j]-c[j-1];
+  for(let j=Math.max(1,i-13);j<=i;j++){const d=c[j]-c[j-1];
     g+=Math.max(d,0);l+=Math.max(-d,0);}
   const r=l==0?100:100-100/(1+g/l);
   const macd=E[12][i]-E[26][i],macdP=E[12][i-1]-E[26][i-1];
   return {r,votos:[E[20][i]>E[50][i]?1:-1,E[50][i]>E[200][i]?1:-1,
-    p>c[i-10]?1:-1,r>55?1:r<45?-1:(p>E[20][i]?1:-1),
+    p>c[Math.max(0,i-10)]?1:-1,r>55?1:r<45?-1:(p>E[20][i]?1:-1),
     macd>macdP?1:-1,p>E[20][i]?1:-1]};
 }
 function analyze(candles){
@@ -154,7 +157,7 @@ function analyze(candles){
            50:emaArr(c,50),200:emaArr(c,200)};
   const i=c.length-1,a=votesAt(c,E,i);
   let hits=0,total=0;
-  for(let j=Math.max(210,i-90);j<i;j++){
+  for(let j=Math.max(30,i-90);j<i;j++){
     const s=votesAt(c,E,j).votos.reduce((x,y)=>x+y,0);
     if(!s)continue;total++;
     if((s>0)==(c[j+1]>c[j]))hits++;}
@@ -165,21 +168,24 @@ async function loadAccuracy(){
   if(!ALL.length)return;
   const list=document.getElementById("list"),info=document.getElementById("accinfo");
   ACC={};const results=[];
-  for(let i=0;i<ALL.length;i++){
-    info.textContent=`Calculando ${TFSEL}: ${ALL[i].name} (${i+1}/${ALL.length})`;
-    try{const candles=await getCandles(ALL[i].sym,TFSEL);
-      if(candles.length>220){const a=analyze(candles);
-        ACC[ALL[i].sym]=a.acc;results.push({...ALL[i],acc:a.acc});}}catch(e){}
+  const abiertos=ALL.filter(s=>s.open==1);
+  const revisar=abiertos.length?abiertos:ALL;
+  for(let i=0;i<revisar.length;i++){
+    info.textContent=`Calculando ${TFSEL}: ${revisar[i].name} (${i+1}/${revisar.length})`;
+    try{const candles=await getCandles(revisar[i].sym,TFSEL);
+      if(candles.length>60){const a=analyze(candles);
+        ACC[revisar[i].sym]=a.acc;results.push({...revisar[i],acc:a.acc});}}catch(e){}
   }
   results.sort((x,y)=>y.acc-x.acc);
-  info.textContent=`Acertividad en ${TFSEL} · toca un par`;
+  info.textContent=`Acertividad en ${TFSEL} · mercados abiertos · toca uno`;
   list.innerHTML=results.map(r=>
     `<div class="row" onclick="sel.value='${r.sym}';go()">
-     <span>${r.name}</span>
+     <span>● ${r.name}</span>
      <b style="color:${r.acc>=55?"#2ee6a8":r.acc>=50?"#f5c542":"#ff7a5c"}">
      ${r.acc}%</b></div>`).join("");
   [...sel.options].forEach(o=>{const s=ALL.find(x=>x.sym==o.value);
-    o.textContent=s.name+(ACC[o.value]!==undefined?` · ${ACC[o.value]}%`:"");});
+    o.textContent=(s.open==1?"● ":"○ ")+s.name+
+      (ACC[o.value]!==undefined?` · ${ACC[o.value]}%`:"");});
 }
 function draw(candles,scanX){
   const x=document.getElementById("chart").getContext("2d");
@@ -226,7 +232,9 @@ async function go(){
   box.classList.remove("sell");chips.innerHTML="";
   sig.textContent="...";icon.innerHTML='<span class="spin">◌</span>';
   const candles=await getCandles(sel.value,TFSEL);
-  if(candles.length<220){sub.textContent="Sin suficientes velas en "+TFSEL;return;}
+  if(candles.length<60){
+    sub.textContent="Mercado cerrado o sin velas en "+TFSEL;
+    sig.textContent="READY";icon.textContent="◈";return;}
   document.getElementById("chartinfo").textContent=
     `${name} · ${TFSEL} · ${candles.length} velas reales`;
   for(let i=0;i<steps.length;i++){
@@ -246,13 +254,12 @@ async function go(){
   document.getElementById("str").textContent=fuerza+" · "+a.acc+"%";
   document.getElementById("bar").style.width=a.acc+"%";
   let sec=5;
-  sub.innerHTML=`Enter within <b id="cd">00:05</b> · ${TFSEL} sec`;
+  sub.innerHTML=`Enter within <b id="cd">00:05</b> · ${TFSEL}`;
   open.innerHTML=`Open <b>${up?"BUY":"SELL"}</b> for ${TFSEL} · ${name}<br>
   <small>Price ${a.p} · RSI ${a.r.toFixed(1)} · acertividad ${a.acc}% en ${a.total} velas</small>`;
   timer=setInterval(()=>{sec--;const e=document.getElementById("cd");
     if(e)e.textContent="00:0"+Math.max(sec,0);
-    if(sec<=0){clearInterval(timer);
-      sub.textContent="Signal time is up";}},1000);
+    if(sec<=0){clearInterval(timer);sub.textContent="Signal time is up";}},1000);
   names.forEach((n,i)=>{const d=document.createElement("div");
     d.className="chip";const u=a.votos[i]>0;
     d.innerHTML=`${n} <b style="color:${u?"#2ee6a8":"#ff7a5c"}">${u?"BUY":"SELL"}</b>`;
